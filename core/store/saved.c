@@ -209,13 +209,30 @@ static void own_icons(void)
   }
 }
 
+/* pl_write_all deletes the old file and then gives the new one its name. If the power goes in between, only the new one is
+ * there, under the other name, and it is complete. One that holds nothing is from the first time it was ever written */
+static void name_back(const char *name)
+{
+  char path[300], fresh[320], *t;
+  u32 n = 0;
+  data_path(path, sizeof path, name);
+  st_fmt(fresh, sizeof fresh, "%s.tmp", path);
+  if (pl_exists(path) || !pl_exists(fresh)) return;
+  t = pl_read_all(fresh, &n, 256u * 1024u);
+  if (t && n && t[0] && pl_rename(fresh, path) == 0) pl_log("%s was missing after a power cut, and is back", name);
+  pl_free(t);
+}
+
 void store_init(void)
 {
+  static const char *const KEEP[] = { "repos.txt", "installed.json", "auto-repos.txt", "telemetry", "telemetry-sent", "telemetry-format", "notify-off" };
   char tmp[300];
+  u32 i;
   pl_mkdirs(g_st.data_dir);
   data_path(tmp, sizeof tmp, "tmp");
   pl_rmtree(tmp);                                     /* leftovers of an interrupted job */
   pl_mkdirs(tmp);
+  for (i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) name_back(KEEP[i]);
   load_repos();
   load_installed();
   load_update_source();
