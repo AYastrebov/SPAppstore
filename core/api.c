@@ -3,7 +3,8 @@
  * Listens on 127.0.0.1 only. One request per connection, answered with JSON:
  *   GET  /api/icon?repo=N&id=0x...       an app's picture (PNG); without repo: that of an installed app
  *   GET  /api/icon?usb=K&look=L          the picture of file K in the list of the USB stick
- *   GET  /api/state                      everything the view shows
+ *   GET  /api/state[?have=TAG]           everything the view shows, and a "tag" for it. With the tag of what the view has already:
+ *                                        only {"same":true} if nothing has changed
  *   POST /api/refresh[?auto=1]           reads the repositories; auto: nobody asked, so what hardly changes is not read again
  *   POST /api/cache/clear                forgets all that can be read again, and deletes the logs in the shared folder
  *   GET  /api/discover/apps?full=user/repo  the apps of a repository that Discover found
@@ -40,6 +41,7 @@
  *   POST /api/reboot                     restart the unit (not while a job runs)
  *   POST /api/selfupdate                 install the newer Store its update source offers; ?version=V: an older one */
 #include "util/util.h"
+#include "util/zip.h"
 #include "platform/platform.h"
 #include "net/net.h"
 #include "store/store.h"
@@ -91,6 +93,18 @@ static void result(st_buf *b, const char *error)
   sb_str(b, "}");
 }
 
+/* The screen asks for the state every other second, and mostly has it already. Then it is spared reading it all again */
+static void state(st_buf *b, const char *q)
+{
+  char tag[24], have[24];
+  store_state_json(b);
+  if (b->failed || !b->len) return;
+  st_fmt(tag, sizeof tag, "%08x-%x", st_crc32(0, (const u8 *)b->p, b->len), b->len);
+  if (query(q, "have", have, sizeof have) && st_eq(have, tag)) { sb_free(b); sb_str(b, "{\"same\":true}"); return; }
+  b->len--;                                           /* the closing bracket */
+  sb_fmt(b, ",\"tag\":\"%s\"}", tag);
+}
+
 static void reboot_thread(void *arg)
 {
   (void)arg;
@@ -137,7 +151,7 @@ static void handle(int s)
 
   sb_init(&out);
   err[0] = 0;
-  if (st_eq(path, "/api/state")) store_state_json(&out);
+  if (st_eq(path, "/api/state")) state(&out, q);
   else if (st_eq(path, "/api/discover/apps")) {
     if (!query(q, "full", arg, sizeof arg)) arg[0] = 0;
     discover_apps_json(&out, arg);

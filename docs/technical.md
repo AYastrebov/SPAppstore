@@ -147,6 +147,17 @@ Each index is asked for with the ETag of the one that is here already: if it is 
 nothing. None of this needs an account, or uses GitHub's API with its hourly limit. The refresh when Homebrew opens
 (`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
 
+**The screen and the service** are a model, a view and what is between them. The service has the state and does all the work.
+`qml/ServiceLink.qml` is the screen's copy of that state, read every 1.5 s, twice a second while a job runs, and every 5 s while the unit hides the app.
+`qml/Store.qml` decides what follows from it, and the other files show it. Each state has a `tag`; asked for with that (`/api/state?have=`), the service
+says only `same` if nothing has changed, so that the screen is not worked out again for nothing.
+
+**A download that breaks off** goes on where it was (`download()` in `core/store/package.c`), until four tries in a row have brought nothing. The checksum is that
+of the whole file, as ever.
+
+**A power cut during an installation.** The unit's app manager looks after its own. Where the Store moves the files itself, the version before waits in
+`data\tmp\old-0x<PackageID>`, and what the app lacks at the next start is moved back from there (`core/store/install.c`).
+
 **Notifications.** On as shipped (`core/store/notify.c`), each kind with its own switch in the settings; the file `notify-off` keeps what is
 off. An app that is installed or updated has its own, with its icon, its name and the version: while it downloads, and then that it is there, or that
 it failed. That is so in the background, too. How long one stays is one of four steps of the unit, set with a slider (`notify-duration`); how many seconds they are is not known. Updates that are ready, new apps and new repositories come with Homebrew's icon, each only once: `notify-seen`

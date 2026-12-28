@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import zlib
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
@@ -23,7 +24,7 @@ from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qml", "main.qml")
-svc = {"looks": 0, "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
+svc = {"looks": 0, "states": [], "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
 PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share")
@@ -43,6 +44,11 @@ class Service(http.server.BaseHTTPRequestHandler):
         pass
 
     def answer(self, o):
+        if self.path.startswith("/api/state"):              # as the service: a tag for each state, and nothing more to one who has it
+            tag = "%08x" % zlib.crc32(json.dumps(o).encode())
+            same = self.path.endswith("?have=" + tag)
+            svc["states"].append(same)
+            o = {"same": True} if same else dict(o, tag=tag)
         b = json.dumps(o).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(b)))
@@ -215,6 +221,7 @@ def main():
     plane.setProperty("layoutState", 3)
     wait(4)
     check("opening with a list already filled looks once", looks() == 1, looks())
+    check("what the screen has already is not sent again", svc["states"].count(False) < 6 and svc["states"][-1], svc["states"])
     check("the screen has told the service that it came up", svc["posts"].count("/api/shown") == 1, svc["posts"])
     def there(label):
         try:
@@ -234,9 +241,15 @@ def main():
     check("shown again within a minute: no look", looks() == 1, looks())
     plane.setProperty("layoutState", 2)
     store.setProperty("lookedAt", time.time() * 1000 - 61000)
+    wait(0.5)
+    n = len(svc["states"])
     wait(2.5)
     check("hidden: no look", looks() == 1, looks())
+    check("hidden: the service is hardly asked", len(svc["states"]) - n <= 1, len(svc["states"]) - n)
+    n = len(svc["states"])
     plane.setProperty("layoutState", 3)
+    wait(0.4)
+    check("shown again: it is asked at once", len(svc["states"]) > n)
     wait(3)
     check("shown again later: looks", looks() == 2, looks())
 

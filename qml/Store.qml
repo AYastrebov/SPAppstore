@@ -1,6 +1,6 @@
 // SPAppstore - the app itself (main.qml puts it into place). QtQuick 2.0 only, as on the IHU's Qt 5.1.
-// All work is done by the Store service. This file holds the state it gives and the requests it takes
-// over the loopback API (core/api.c); the parts of the screen are in files of their own.
+// All work is done by the Store service. ServiceLink.qml holds the state it gives; this file decides what follows from that and what
+// is asked of the service. The parts of the screen are in files of their own: they show the state, and call the functions here.
 import QtQuick 2.0
 import "Material.js" as M
 import "Phases.js" as Phases
@@ -11,7 +11,7 @@ Rectangle {
     color: M.surface
     clip: true
 
-    property string api: "http://127.0.0.1:47110"
+    property alias api: service.api
     property bool widget: height < 600            // the place on the home screen, 748 x 397
     property real u: widget ? Math.max(0.66, height / 680) : width / 768   // size unit: smaller there, so that lists and buttons fit
     property bool compact: height < 250           // too small for anything but a summary
@@ -22,12 +22,15 @@ Rectangle {
     property bool lookWanted: true                // do it as soon as the service is free
     property double lookedAt: 0
     property int lookTries: 0                     // the phone's connection may come up later than the app
-    onOnScreenChanged: if (onScreen && Date.now() - lookedAt > 60000) { lookTries = 0; lookWanted = true }
+    onOnScreenChanged: {
+        if (!onScreen) return
+        if (Date.now() - lookedAt > 60000) { lookTries = 0; lookWanted = true }
+        poll()                                    // out of sight it is seldom done
+    }
     Timer { id: lookAgain; interval: 20000; onTriggered: root.lookWanted = true }
     signal fullScreenAsked()
-    property var st: null                         // last state from the service
-    property bool online: false
-    property int misses: 0
+    property alias st: service.st                 // last state from the service
+    property alias online: service.online
     property string tab: "apps"
     property var tabs: ["apps", "installed", "repos"]
     property string notice: ""                    // one-line message under the header
@@ -102,30 +105,21 @@ Rectangle {
     property string removing: ""                  // the ID of the app that is being removed
 
     // ---- talking to the service ------------------------------------------------
-    function request(method, path, done) {
-        var xhr = new XMLHttpRequest()
-        xhr.onreadystatechange = function () {
-            if (xhr.readyState !== 4) return
-            var obj = null
-            if (xhr.status === 200 || xhr.status === 404) {
-                try { obj = JSON.parse(xhr.responseText) } catch (e) { obj = null }
-            }
-            done(obj)
-        }
-        xhr.open(method, root.api + path)
-        xhr.send()
+    function request(method, path, done) { service.request(method, path, done) }
+    function poll(done) { service.poll(done) }
+    ServiceLink {
+        id: service
+        // The unit mostly hides the app instead of closing it: unseen, it asks seldom
+        every: !root.onScreen ? 5000 : root.busy || root.looking || !online || (root.discover && root.discover.looking) ? 500 : 1500
+        onAnswered: root.follow(first, same)
     }
 
-    function poll(done) {
-        request("GET", "/api/state", function (s) {
-            if (!s) { misses++; if (misses > 3) online = false; if (done) done(); return }
-            misses = 0
-            var first = !online
-            if (first) request("POST", "/api/shown", function (r) {})      // this screen works: an update is not on trial any more
-            st = s                                // before online: the items on the screen look at both
-            online = true
-            if (done) done()
-            hold()                                // before the lists change
+    // What follows from an answer of the service: the lists, how the job goes, and what the screen does by itself
+    function follow(first, same) {
+        var s = st
+        if (first) request("POST", "/api/shown", function (r) {})      // this screen works: an update is not on trial any more
+        if (!same) {
+            hold()                            // before the lists change
             var k = JSON.stringify(s.apps)
             if (k !== appsKey) { appsKey = k; apps = s.apps }
             k = JSON.stringify(s.installed)
@@ -134,61 +128,61 @@ Rectangle {
             if (k !== reposKey) { reposKey = k; repos = s.repos }
             k = appsKey + installedKey + reposKey
             if (k !== offersKey) { offersKey = k; offers = together() }
-            var shown = s.job.kind !== "refresh" && s.job.kind !== "" && s.job.kind !== "update" && s.job.kind !== "test"      // jobs that get the dialog
-                        && (s.job.kind !== "uninstall" || (!s.job.running && s.job.error !== ""))      // a removal only if it went wrong
-            if (s.job.running) {
-                seenJob = true
-                if (s.job.kind === "update" || s.job.kind === "uninstall") outcome = null
-                if (shown) {
-                    if (!progress.visible || !progress.running) progress.start(jobTitle(s.job))
-                    else progress.title = jobTitle(s.job)
-                    progress.selfUpdate = s.job.kind === "selfupdate"
-                    progress.phase = s.job.phase; progress.done = s.job.done; progress.total = s.job.total
-                }
-            } else if (seenJob) {
-                seenJob = false
-                removing = ""
-                if (s.job.kind === "refresh") {
-                    lookAsked = false
-                    if (!lookFailed(s)) lookTries = 0
-                    else if (lookTries > 0 && lookTries < 6) lookAgain.restart()
-                } else if (lookTries > 0 && lookTries < 6) lookAgain.restart()      // it may have taken the place of a look
-                var said = s.job.error !== "" ? s.job.error
-                         : s.job.kind === "install" ? s.job.app + (s.job.live ? " is installed and ready. No restart is needed."
-                                                                             : " is installed. It appears after the next restart of the unit.") + keptText(s)
-                         : s.job.kind === "selfupdate" ? (s.restartNeeded ? "Homebrew is now version " + s.version + ". This screen changes with it after the next restart of the unit."
-                                                                            : "The new version is checked and ready. The Store's service starts again to use it.")
-                         : ""
-                if (shown) {
-                    progress.title = jobTitle(s.job, true)
-                    progress.finish(said, s.job.error !== "")
-                    notice = ""
-                } else notice = said
-                if (s.job.kind === "update" && s.queue) outcome = outcomeOf(s.queue)
-                if (s.job.kind === "uninstall" && !shown) outcome = { "title": jobTitle(s.job, true), "count": "", "part": 1, "failed": false,
-                    "detail": s.job.live ? "No restart is needed." : "It disappears after the next restart of the unit." }
+        }
+        var shown = s.job.kind !== "refresh" && s.job.kind !== "" && s.job.kind !== "update" && s.job.kind !== "test"      // jobs that get the dialog
+                    && (s.job.kind !== "uninstall" || (!s.job.running && s.job.error !== ""))      // a removal only if it went wrong
+        if (s.job.running) {
+            seenJob = true
+            if (s.job.kind === "update" || s.job.kind === "uninstall") outcome = null
+            if (shown) {
+                if (!progress.visible || !progress.running) progress.start(jobTitle(s.job))
+                else progress.title = jobTitle(s.job)
+                progress.selfUpdate = s.job.kind === "selfupdate"
+                progress.phase = s.job.phase; progress.done = s.job.done; progress.total = s.job.total
             }
-            if (channelLook && !s.job.running) { channelLook = false; offerChannel(s) }
-            // the service is another version than a moment ago: an update of the Store went in
-            if (seenVersion !== "" && s.version !== seenVersion) {
-                var now = "Homebrew is now version " + s.version + ". It closes once more to finish: open it again then."
-                if (progress.visible) { progress.title = "Homebrew is updated"; progress.finish(now, false) }
-                else notice = now
-                lookWanted = true                 // the new service has not read anything yet
+        } else if (seenJob) {
+            seenJob = false
+            removing = ""
+            if (s.job.kind === "refresh") {
+                lookAsked = false
+                if (!lookFailed(s)) lookTries = 0
+                else if (lookTries > 0 && lookTries < 6) lookAgain.restart()
+            } else if (lookTries > 0 && lookTries < 6) lookAgain.restart()      // it may have taken the place of a look
+            var said = s.job.error !== "" ? s.job.error
+                     : s.job.kind === "install" ? s.job.app + (s.job.live ? " is installed and ready. No restart is needed."
+                                                                         : " is installed. It appears after the next restart of the unit.") + keptText(s)
+                     : s.job.kind === "selfupdate" ? (s.restartNeeded ? "Homebrew is now version " + s.version + ". This screen changes with it after the next restart of the unit."
+                                                                        : "The new version is checked and ready. The Store's service starts again to use it.")
+                     : ""
+            if (shown) {
+                progress.title = jobTitle(s.job, true)
+                progress.finish(said, s.job.error !== "")
+                notice = ""
+            } else notice = said
+            if (s.job.kind === "update" && s.queue) outcome = outcomeOf(s.queue)
+            if (s.job.kind === "uninstall" && !shown) outcome = { "title": jobTitle(s.job, true), "count": "", "part": 1, "failed": false,
+                "detail": s.job.live ? "No restart is needed." : "It disappears after the next restart of the unit." }
+        }
+        if (channelLook && !s.job.running) { channelLook = false; offerChannel(s) }
+        // the service is another version than a moment ago: an update of the Store went in
+        if (seenVersion !== "" && s.version !== seenVersion) {
+            var now = "Homebrew is now version " + s.version + ". It closes once more to finish: open it again then."
+            if (progress.visible) { progress.title = "Homebrew is updated"; progress.finish(now, false) }
+            else notice = now
+            lookWanted = true                 // the new service has not read anything yet
+        }
+        seenVersion = s.version
+        if (first && s.apps.length === 0) lookWanted = true
+        if (lookWanted && onScreen && !s.job.running) {
+            lookWanted = false
+            if (s.repos.length > 0 || (s.update && s.update.source)) {
+                lookedAt = Date.now()
+                lookTries++
+                request("POST", "/api/refresh?auto=1", function (r) { if (r && r.ok) seenJob = true; poll() })
             }
-            seenVersion = s.version
-            if (first && s.apps.length === 0) lookWanted = true
-            if (lookWanted && onScreen && !s.job.running) {
-                lookWanted = false
-                if (s.repos.length > 0 || (s.update && s.update.source)) {
-                    lookedAt = Date.now()
-                    lookTries++
-                    request("POST", "/api/refresh?auto=1", function (r) { if (r && r.ok) seenJob = true; poll() })
-                }
-            }
-            offerShare()
-            tellShare()
-        })
+        }
+        offerShare()
+        tellShare()
     }
 
     // The report about the hardware (core/store/telemetry.c): null where this build has none. The question comes once, ever, when
@@ -623,8 +617,6 @@ Rectangle {
         if (at > 0 && all > 1) says.count = at + " of " + all
         return says
     }
-
-    Timer { interval: root.busy || root.looking || !root.online || (root.discover && root.discover.looking) ? 500 : 1500; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.poll() }
 
     // not in the place on the home screen: the unit's own banner has the name there, and every line counts
     StoreHeader { id: header; store: root; visible: !root.widget || root.compact; width: parent.width; onInfoAsked: info.open(); onSettingsAsked: settings.open() }
