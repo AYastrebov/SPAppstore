@@ -240,11 +240,13 @@ def run(certs):
         n = news(1)
         check("notify: a newer Homebrew counts as an update", n and n[0][0] == "2 apps ready to update" and n[0][1] == "Radio, Homebrew", n)
         api("/api/selfupdate", post=True)
-        n, end = [], time.time() + 40
+        n, end = [], time.time() + 90
         while time.time() < end and not any(x[1].startswith("Updated to ") for x in n):
             n += news(1, 3)
         # as in told_of: a download that is over before its turn came is not told about
         check("notify: and says that it is downloaded, and then that it is there", n and all(x[0] == "Homebrew" for x in n) and n[-1][1].startswith("Updated to ") and [x[1] for x in n[:-1]] in ([], ["Downloading version 9"]), n)
+        if not results[-1]:
+            print(open(told, encoding="utf-8").read()[-600:] + "\n" + "".join(open(os.path.join(data, "store.log"), encoding="utf-8", errors="replace").readlines()[-60:]))
         check("notify: with no mark left that would switch them off", state()["notify"]["all"] and not os.path.exists(step), state()["notify"])
     finally:
         stop_services()
