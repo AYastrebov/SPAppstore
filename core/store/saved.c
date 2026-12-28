@@ -230,7 +230,7 @@ void store_init(void)
   u32 i;
   pl_mkdirs(g_st.data_dir);
   data_path(tmp, sizeof tmp, "tmp");
-  pl_rmtree(tmp);                                     /* leftovers of an interrupted job */
+  if (!install_back()) pl_rmtree(tmp);                /* leftovers of an interrupted job */
   pl_mkdirs(tmp);
   for (i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) name_back(KEEP[i]);
   load_repos();
