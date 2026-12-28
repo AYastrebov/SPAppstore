@@ -28,7 +28,7 @@
  *   POST /api/allow?on=1|0               permit outgoing web connections in the unit's firewall, or stop
  *   POST /api/ihu?version=3.2            which IHU it is, where the hardware leaves two open
  *   POST /api/ihu-any?on=1|0             let apps for other IHU versions in, or not
- *   POST /api/ask?what=add|install&on=1|0  ask before Discover adds a repository, or before an app is installed, or not
+ *   POST /api/ask?what=add|install|uninstall&on=1|0  ask before Discover adds a repository, or before an app is installed or removed, or not
  *   POST /api/auto-add?on=1|0            put the repositories that Discover finds into the list by itself, or not
  *   POST /api/details?on=1|0            tell more about each app in the state (its package's address and SHA-256, its folder), or not
  *   POST /api/telemetry?on=1|0           the user agrees to the report about the hardware, or not (store/telemetry.c)

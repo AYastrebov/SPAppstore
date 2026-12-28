@@ -9,6 +9,7 @@ SwipeList {
     delegate: Rectangle {
         id: row
         property bool auto: store.st && parseInt(store.st.autostart) === parseInt(modelData.id)      // it is the one that starts with the car
+        property bool leaves: store.removing !== "" && parseInt(store.removing) === parseInt(modelData.id)       // it is being removed
         property bool open: store.details && tabList.opened === modelData.id
         property real full: 180 * u + (open ? more.height + 24 * u : 0)
         x: tabList.rowX; width: tabList.width; height: full; radius: 24 * u; color: M.card; clip: true
@@ -32,12 +33,13 @@ SwipeList {
                text: modelData.id + "  |  " + (modelData.repoLabel ? modelData.repoLabel : modelData.repo); color: M.text2; font.pixelSize: 20 * u }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 18 * u; y: 96 * u; spacing: 10 * u
-            StoreButton {
+            StoreButton {                         // not offered any more: only there to switch it off where it is on
                 u: store.u
-                width: 230 * u; height: 72 * u; textSize: 24; kind: row.auto ? "filled" : "tonal"
-                label: row.auto ? "Starts with car" : "Start with car"
+                visible: row.auto
+                width: 230 * u; height: 72 * u; textSize: 24; kind: "filled"
+                label: "Starts with car"
                 active: store.online
-                onClicked: store.act("/api/autostart?id=" + (row.auto ? "0" : modelData.id))
+                onClicked: store.act("/api/autostart?id=0")
             }
             StoreButton {                         // only where there is something to choose
                 u: store.u
@@ -49,12 +51,13 @@ SwipeList {
             }
             StoreButton {
                 u: store.u
+                visible: !row.leaves
                 width: 72 * u; height: 72 * u; kind: "red"
                 label: "Uninstall"; icon: "icon-remove.png"
-                active: store.canRemove
-                onClicked: store.ask("Uninstall " + modelData.name + "?", "The app and its saved data are deleted from the unit.",
-                                     "/api/uninstall?id=" + modelData.id, "Uninstalling " + modelData.name)
+                active: store.canRemove && store.removing === ""
+                onClicked: store.uninstall(modelData)
             }
+            ProgressRing { u: store.u; visible: row.leaves; width: 72 * u; height: 72 * u; label: "Uninstalling"; picture: "icon-remove.png" }
         }
     }
     Text {

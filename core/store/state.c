@@ -41,7 +41,8 @@ void store_state_json(st_buf *b)
   ihu_text(g_st.ihu_can, label, sizeof label);
   sb_fmt(b, ",\"ihuCan\":\"%s\",\"board\":\"%s\",\"ihuAny\":%s", label, g_st.board, g_st.ihu_any ? "true" : "false");
   sb_fmt(b, ",\"autostart\":\"0x%08X\"", autostart_id());
-  sb_fmt(b, ",\"addAsk\":%s,\"installAsk\":%s", g_st.unasked[ASK_ADD] ? "false" : "true", g_st.unasked[ASK_INSTALL] ? "false" : "true");
+  sb_fmt(b, ",\"addAsk\":%s,\"installAsk\":%s,\"uninstallAsk\":%s", g_st.unasked[ASK_ADD] ? "false" : "true", g_st.unasked[ASK_INSTALL] ? "false" : "true",
+         g_st.unasked[ASK_UNINSTALL] ? "false" : "true");
   sb_fmt(b, ",\"logDays\":%u,\"details\":%s,\"autoAdd\":%s", g_st.log_days, g_st.details ? "true" : "false", g_st.auto_add ? "true" : "false");
   sb_fmt(b, ",\"allowed\":%s", allow_active() ? "true" : "false");
   sb_fmt(b, ",\"update\":{\"source\":%s,\"available\":%s,\"pending\":%s,\"size\":%u,\"version\":",

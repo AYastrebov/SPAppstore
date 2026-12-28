@@ -6,7 +6,7 @@
 #include "store/store.h"
 #include "store/internal.h"
 
-static const char *const g_names[ASKS] = { "add", "install" };        /* in the order of ASK_ADD, ASK_INSTALL */
+static const char *const g_names[ASKS] = { "add", "install", "uninstall" };        /* in the order of ASK_ADD, ASK_INSTALL, ASK_UNINSTALL */
 
 static void ask_path(char *out, u32 cap, u32 i)
 {

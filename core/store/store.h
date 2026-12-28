@@ -65,7 +65,7 @@ typedef struct {
   int live;                   /* the unit took the app over at once: no restart needed */
 } st_job;
 
-enum { ASK_ADD, ASK_INSTALL, ASKS };
+enum { ASK_ADD, ASK_INSTALL, ASK_UNINSTALL, ASKS };
 
 typedef struct {
   char app_dir[200], data_dir[200];   /* the Store's own folders */

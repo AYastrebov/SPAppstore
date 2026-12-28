@@ -8,6 +8,7 @@ Item {
     id: ring
     property real u: 1
     property string label: ""
+    property string picture: "icon-install-off.png"      // in the middle, while there is no percentage
     property bool waiting: false
     property real part: -1                        // how much is done, 0 to 1, or -1 if that is not known
     property real filled: Math.max(0, Math.min(1, part))
@@ -32,6 +33,6 @@ Item {
     Text { anchors.centerIn: parent; visible: ring.turning && ring.part >= 0; text: Math.floor(ring.filled * 100) + "%"; color: M.text; font.pixelSize: 20 * u }
     Image {
         anchors.centerIn: parent; width: Math.round(32 * u); height: width; sourceSize.width: width; sourceSize.height: width; smooth: true
-        visible: ring.waiting || ring.part < 0; source: !ring.visible ? "" : ring.waiting ? "icon-waiting.png" : "icon-install-off.png"
+        visible: ring.waiting || ring.part < 0; source: !ring.visible ? "" : ring.waiting ? "icon-waiting.png" : ring.picture
     }
 }

@@ -53,7 +53,7 @@ class Service(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/ihu-any"):
             svc["any"] = self.path.endswith("1")
         if self.path.startswith("/api/ask?"):
-            svc["ask-install" if "what=install" in self.path else "ask"] = self.path.endswith("1")
+            svc["ask-install" if "what=install" in self.path else "ask-uninstall" if "what=uninstall" in self.path else "ask"] = self.path.endswith("1")
         if self.path.startswith("/api/background"):
             svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
         if self.path.startswith("/api/auto-add"):
@@ -76,7 +76,12 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["looks"] += 1
             svc.update(kind="refresh", until=time.time() + svc.get("long", 0.4))
         if self.path.startswith("/api/uninstall"):
-            svc.update(kind="uninstall", until=time.time() + 0.4, installed=False)
+            if "refuses" in svc:
+                self.answer({"ok": False, "error": svc["refuses"]})
+                return
+            svc.update(kind="uninstall", until=time.time() + svc.get("removal", 0.4))
+            if not svc.get("job-error"):
+                threading.Timer(svc.get("removal", 0.4), svc.update, kwargs={"installed": False}).start()
         if self.path.startswith("/api/discover"):
             svc.update(discover=svc.get("finds", svc["discover"]))
         if self.path.startswith("/api/repo/add"):
@@ -117,8 +122,8 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
-            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": ""},
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
             "storeId": "0x000000C1", "queue": svc.get("queue", []), "usb": {"stick": svc.get("plugged", False), "looking": False, "look": svc.get("look", 0), "more": 0, "dir": svc.get("dir", ""), "folders": svc.get("folders", []), "files": svc.get("files", [])}, "discover": svc["discover"],
@@ -690,7 +695,7 @@ def main():
         tap("Details of Radio")
         wait(0.6)
         t = texts(plane)
-        check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "Starts with the car", "J\u00fcrgen"} <= set(t), t)
+        check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "J\u00fcrgen"} <= set(t), t)
         picture("installed-details")
         svc.update(details=False, installed=[])
         wait(2)
@@ -1252,13 +1257,14 @@ def main():
         wait(1)
         check("in the Installed list too", pictures() == [True], pictures())
         before = len(svc["posts"])
-        tap("Start with car")
+        check("starting an app with the car is not offered", there("Uninstall") and not there("Start with car") and not there("Starts with car"), labels(plane))
+        svc["auto"] = "0x1"
         wait(2)
-        check("one app can be chosen to start with the car", "/api/autostart?id=0x1" in svc["posts"][before:] and there("Starts with car"), svc["posts"][before:])
+        check("one that was chosen before can be seen", there("Starts with car"), labels(plane))
         picture("autostart")
         tap("Starts with car")
         wait(2)
-        check("and the choice taken back", "/api/autostart?id=0" in svc["posts"][before:] and there("Start with car"), svc["posts"][before:])
+        check("and the choice taken back", "/api/autostart?id=0" in svc["posts"][before:] and not there("Starts with car"), svc["posts"][before:])
         svc["icon"] = ""
         wait(2)
         tap("Repositories")
@@ -1530,15 +1536,51 @@ def main():
         wait(2)
         check("offline: a refresh in the background keeps nothing waiting", store.property("looking") and not store.property("busy"), texts(plane))
         picture("installed")
+        dlg = [c for c in store.childItems() if c.property("selfUpdate") is not None][0]
+        svc["removal"] = 3
         tap("Uninstall")
         picture("confirm")
         tap("Yes")
-        wait(2.5)
-        dlg = [c for c in store.childItems() if c.property("selfUpdate") is not None][0]
-        check("offline: an app can be removed while a refresh hangs", "/api/uninstall?id=0x1" in svc["posts"] and dlg.property("result").startswith("A was removed"),
-              (svc["posts"], dlg.property("result")))
+        wait(1.5)
+        check("offline: an app can be removed while a refresh hangs", "/api/uninstall?id=0x1" in svc["posts"] and "Uninstalling A" in texts(plane) and banner.height() > 0, (svc["posts"], texts(plane)))
+        check("without a dialog: the app itself shows it, and the tabs can be used", not dlg.isVisible() and "Uninstalling" in labels(plane) and "Uninstall" not in labels(plane), labels(plane))
+        picture("removing")
+        tap("Apps")
+        check("another tab can be opened meanwhile", store.property("tab") == "apps" and "Uninstalling A" in texts(plane), texts(plane))
+        tap("Installed")
+        wait(2.7)
+        check("then the banner says that it is gone, still without a dialog", {"A removed", "It disappears after the next restart of the unit."} <= set(texts(plane)) and not dlg.isVisible() and "Uninstalling" not in labels(plane), texts(plane))
         picture("removed")
-        dlg.setProperty("visible", False)
+        wait(8.5)
+        check("which goes by itself", banner.height() == 0, texts(plane))
+
+        # ---- when it fails, and only then, there is the dialog
+        svc.update({"offline": False, "installed": True, "removal": 0.4, "job-error": "Some files could not be removed."})
+        wait(2)
+        tap("Uninstall")
+        tap("Yes")
+        wait(2.2)
+        check("a removal that fails opens the dialog, with the reason", dlg.isVisible() and dlg.property("title") == "A was not removed" and dlg.property("result") == "Some files could not be removed." and banner.height() == 0,
+              (dlg.property("title"), dlg.property("result"), banner.height()))
+        picture("not-removed")
+        tap("OK")
+        check("and the app can be uninstalled again", not dlg.isVisible() and "Uninstall" in labels(plane) and "Uninstalling" not in labels(plane), labels(plane))
+        svc["job-error"], svc["refuses"] = "", "Another job is running."
+        tap("Uninstall")
+        tap("Don't show again")
+        tap("Yes")
+        wait(1)
+        check("so does one that the service refuses", dlg.isVisible() and dlg.property("result") == "Another job is running." and "Uninstalling" not in labels(plane), dlg.property("result"))
+        tap("OK")
+        del svc["refuses"]
+        check("Don't show again counts for uninstalling alone", svc["ask-uninstall"] is False and svc.get("ask-install", True) and svc.get("ask", True))
+        wait(1.7)
+        n = len(svc["posts"])
+        tap("Uninstall")
+        wait(2)
+        check("after that a tap is enough", "/api/uninstall?id=0x1" in svc["posts"][n:] and "A removed" in texts(plane) and not dlg.isVisible(), (svc["posts"][n:], texts(plane)))
+        svc["ask-uninstall"] = True
+        store.setProperty("outcome", None)
 
         # ---- the place on the home screen, as the test car gives it: a banner of the unit covers the top 179 of 576 pixels
         svc.update(offline=False, kind="refresh", until=0, installed=True)

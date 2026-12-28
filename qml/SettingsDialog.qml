@@ -115,6 +115,15 @@ Rectangle {
                 SettingRow {
                     u: settings.u
                     width: parent.width
+                    visible: settings.s.uninstallAsk !== undefined
+                    title: "Ask before uninstalling apps"
+                    about: "Uninstalling deletes the app and its saved data."
+                    on: store.uninstallAsk; active: store.online
+                    onClicked: store.act("/api/ask?what=uninstall&on=" + (on ? "0" : "1"))
+                }
+                SettingRow {
+                    u: settings.u
+                    width: parent.width
                     visible: settings.s.details !== undefined
                     title: "Show app details"
                     about: "Tap an app to see its size, IHU versions, ID, package address and more."

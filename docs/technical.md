@@ -130,8 +130,8 @@ search which ones speak of `spappstore` or `sensus ihu`, as neither knows them a
 not answer, the others have to do. GitHub allows ten searches a minute for each address on the internet. Then it reads that file of each one and shows those that can be read, have apps and do not say `"discoverable": false`
 (`core/store/discover.c`; [repositories.md](repositories.md#being-found-or-not)). It asks only when the page is opened, or as below, and at
 most every ten minutes unless told to. It asks before it adds one, until
-*Don't show again* is ticked; installing an app works the same way. The files `add-unasked` and
-`install-unasked` in the Store's data folder keep that (`core/store/asks.c`), and the settings have a switch for each. Replacing another app, and
+*Don't show again* is ticked; installing and uninstalling an app work the same way. The files `add-unasked`, `install-unasked` and
+`uninstall-unasked` in the Store's data folder keep that (`core/store/asks.c`), and the settings have a switch for each. Replacing another app, and
 an app that is not made for the IHU, always ask.
 
 **Adding them automatically.** Off as shipped; the switch is on the Repositories tab and in the settings (`core/store/autoadd.c`, the file

@@ -93,7 +93,12 @@ Item {
         [function () { return s.repos[3].on === false && idle() }, function () { rows("one far down was switched off", 8) }],
         [idle, function () { stays("the list stays where it is"); s.switchRepo(3, true) }],       // a step later: this Qt lets the timer in while it makes the rows anew
         [function () { return s.repos[3].on !== false && read(8) }, function () { rows("and on again", 8) }],
-        [idle, function () { stays("the list still stays where it is"); Qt.quit() }]]
+        [idle, function () { stays("the list still stays where it is"); s.tab = "installed"; last = s.installed.length }],
+        [idle, function () { check("starting with the car is not offered", !button("Start with car") && !button("Starts with car"), ""); tap("Uninstall") }],
+        [idle, function () { tap("Yes") }],
+        [function () { return s.installed.length === last - 1 && idle() }, function () {
+            check("an app is uninstalled, and the banner says so without a dialog", s.outcome && /removed$/.test(s.outcome.title) && !!text(s.outcome.title) && !having("selfUpdate").visible && s.removing === "", JSON.stringify(s.outcome))
+            if (last > 1) rows("installed, without the one that is gone", last - 1); Qt.quit() }]]
     property var place: null
     function top() { var l = list(), y = l.contentY + 12, r = l.itemAt(l.width / 2, y); return { row: l.indexAt(l.width / 2, y), y: r ? r.y - l.contentY : 999, from: l.contentY + " of " + l.originY } }       // what one sees: this Qt moves originY about
     function stays(what) { var t = top(); check(what, w.place.row > 0 && t.row === w.place.row && Math.abs(t.y - w.place.y) < 2, JSON.stringify([w.place, t])) }
