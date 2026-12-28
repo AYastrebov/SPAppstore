@@ -21,16 +21,17 @@ enum { N_UPDATING = 1, N_READY = 2, N_APPS = 4, N_REPOS = 8, N_ALL = 16 };
 static const struct { const char *name; u32 bit; } KINDS[] = { { "all", N_ALL }, { "updating", N_UPDATING }, { "ready", N_READY }, { "apps", N_APPS }, { "repos", N_REPOS } };
 #define NKINDS 5u
 
-enum { T_READY, T_APPS, T_REPOS, T_DONE, T_SELF, T_ON, T_APP };      /* the tags; from T_APP on: the apps of the queue */
+enum { T_READY, T_APPS, T_REPOS, T_SELF, T_ON, T_APP };      /* the tags; from T_APP on: one for each app that is updated */
 #define APP_TAGS (NOTICE_TAGS - T_APP)
 #define LEAST_MS (g_st.quick ? 0u : 6000u)            /* a small app is updated faster than anybody can read */
 #define STALE_MS 600000u                              /* no view for so long: it is no news any more */
 #define ANSWER_MS 5000u
+#define DURATION 2u                                   /* as shipped */
 #define PICTURE_MAX 176u                              /* the largest icon of an app on the unit; the unit's own size for these is 84 */
 
 typedef struct { u32 order, posted, shown_at; int put, take, shown; char title[96], text[240], picture[160]; } note;
 static note g_notes[NOTICE_TAGS];                     /* these under the lock */
-static u32 g_order, g_off;
+static u32 g_order, g_off, g_duration;
 static int g_running;
 #ifdef ST_IHU
 static notice_block *g_block;
@@ -87,6 +88,7 @@ static int deliver(u32 tag, int show, const note *n)
   u32 seq, t, beat;
   g_block->tag = tag;
   g_block->show = show ? 1u : 0u;
+  g_block->duration = g_duration;
   st_copy(g_block->title, sizeof g_block->title, n->title);
   st_copy(g_block->text, sizeof g_block->text, n->text);
   st_copy(g_block->picture, sizeof g_block->picture, n->picture);
@@ -337,8 +339,21 @@ int notify_search(void)
   return go;
 }
 
+/* is this what the file has already? The unit may be reading it */
+static int same_file(const char *path, const u8 *p, u32 n)
+{
+  u32 had = 0;
+  u8 *was = pl_read_all(path, &had, 1u << 20);
+  u32 i = 0;
+  int same;
+  if (was && had == n) while (i < n && was[i] == p[i]) i++;
+  same = was && had == n && i == n;
+  pl_free(was);
+  return same;
+}
+
 /* a copy of the app's icon: the one in its folder is replaced while the notification is there. 0: the Store's own */
-static const char *picture_of(u32 repo, u32 id, char *out, u32 cap)
+static const char *picture_of(u32 repo, u32 id, int installed, char *out, u32 cap)
 {
   char dir[300];
   u32 n = 0, k;
@@ -347,31 +362,53 @@ static const char *picture_of(u32 repo, u32 id, char *out, u32 cap)
   data_path(dir, sizeof dir, "notify");
   if (pl_mkdirs(dir)) return 0;
   st_fmt(out, cap, "%s\\0x%08X.png", dir, id);
-  for (k = 0; k < 2 && !ok; k++) {                    /* the installed one is made for this unit */
+  for (k = installed ? 0 : 1; k < 2 && !ok; k++) {                    /* the installed one is made for this unit */
     p = icon_bytes(k ? repo : ST_REPO_SELF, id, &n);
     ok = p && icon_png(p, n) && n > 24 && !p[16] && !p[17] && !p[20] && !p[21] && ((u32)p[18] << 8 | p[19]) <= PICTURE_MAX && ((u32)p[22] << 8 | p[23]) <= PICTURE_MAX &&
-         !pl_write_all(out, p, n);
+         (same_file(out, p, n) || !pl_write_all(out, p, n));
     pl_free(p);
   }
   return ok ? out : 0;
 }
 
-void notify_updating(u32 at, u32 repo, u32 id, const char *name)
+/* with the lock held: the tag of an app, always the same one, so that what is said of it takes the place of what was. With more
+ * apps than tags the one that was told about the longest time ago gives its up */
+static u32 tag_of(u32 id)
 {
-  char text[64], version[24] = "", path[320];
-  u32 i;
-  int go;
-  pl_lock();
-  go = wanted(N_UPDATING);
-  for (i = 0; i < g_st.napps; i++) if (g_st.apps[i].repo == repo && g_st.apps[i].id == id) st_copy(version, sizeof version, g_st.apps[i].version);
-  pl_unlock();
-  if (!go) return;
-  away(T_READY, 1);
-  st_fmt(text, sizeof text, "Downloading version %s", version);
-  post(N_UPDATING, T_APP + at % APP_TAGS, name, text, picture_of(repo, id, path, sizeof path));
+  static struct { u32 id, used; } tags[APP_TAGS];
+  static u32 count;
+  u32 i, at = 0;
+  for (i = 0; i < APP_TAGS && tags[i].id != id; i++) if (tags[i].used < tags[at].used) at = i;
+  if (i < APP_TAGS) at = i;
+  tags[at].id = id; tags[at].used = ++count;
+  return T_APP + at;
 }
 
-void notify_updating_end(u32 at) { away(T_APP + at % APP_TAGS, 0); }
+void notify_loading(const st_app *app, int same)
+{
+  char text[64], path[320];
+  u32 tag;
+  int go;
+  pl_lock(); go = wanted(N_UPDATING); tag = tag_of(app->id); pl_unlock();
+  if (!go) return;
+  away(T_READY, 1);
+  st_fmt(text, sizeof text, "Downloading version %s", app->version);
+  post(N_UPDATING, tag, app->name, text, picture_of(app->repo, app->id, same, path, sizeof path));
+}
+
+void notify_loaded(const st_app *app, int same, int update, int ok)
+{
+  char text[64], path[320];
+  u32 tag;
+  int go;
+  pl_lock(); go = wanted(N_UPDATING); tag = tag_of(app->id); pl_unlock();
+  if (!go) { away(tag, 1); return; }                  /* it was switched off meanwhile */
+  if (ok) st_fmt(text, sizeof text, update ? "Updated to %s" : "Installed version %s", app->version);
+  else st_fmt(text, sizeof text, "Could not be %s. Open Homebrew to try again.", update ? "updated" : "installed");
+  post(N_UPDATING, tag, app->name, text, picture_of(app->repo, app->id, same || ok, path, sizeof path));
+}
+
+void notify_updated_self(void) { post(N_UPDATING, T_SELF, "Homebrew", "Updated to " ST_VERSION, 0); }
 
 void notify_self(const char *version)
 {
@@ -380,17 +417,6 @@ void notify_self(const char *version)
   away(T_READY, 1);
   st_fmt(text, sizeof text, "Downloading version %s", version);
   post(N_UPDATING, T_SELF, "Homebrew", text, 0);
-}
-
-void notify_updated(u32 n, const char *which, u32 failed, const char *not_these)
-{
-  char title[64], text[240];
-  if (!n && !failed) return;
-  if (n) st_fmt(title, sizeof title, "%u app%s updated", n, plural(n));
-  else st_fmt(title, sizeof title, "%u app%s could not be updated", failed, plural(failed));
-  st_copy(text, sizeof text, n ? which : not_these);
-  if (n && failed) { st_cat(text, sizeof text, ". Not updated: "); st_cat(text, sizeof text, not_these); }
-  post(N_UPDATING, T_DONE, title, text, 0);
 }
 
 /* ---- the switches ------------------------------------------------------------------------------------ */
@@ -405,6 +431,10 @@ void notify_load(void)
   t = pl_read_all(path, &n, 250);
   for (n = 0; t && t[n] >= '0' && t[n] <= '9'; n++) g_off = g_off * 10u + (u32)(t[n] - '0');
   if (t && t[n] == '\n') st_copy(g_why, sizeof g_why, t + n + 1);
+  pl_free(t);
+  data_path(path, sizeof path, "notify-duration");
+  t = pl_read_all(path, &n, 16);
+  g_duration = t && n == 1 && t[0] >= '0' && t[0] <= '0' + (int)NOTICE_LONGEST ? (u32)(t[0] - '0') : DURATION;
   pl_free(t);
   data_path(path, sizeof path, "notify-seen");
   p = pl_read_all(path, &n, 4u + 4u * SEEN_MAX);
@@ -449,11 +479,26 @@ const char *notify_set(const char *what, int on)
   return 0;
 }
 
+const char *notify_duration(u32 step)
+{
+  static const char *const NAME[] = { "Short", "Medium", "Long", "Extra long" };
+  char path[300], text[64], num = (char)('0' + step);
+  if (step > NOTICE_LONGEST) return "There is no such duration.";
+  if (rescued()) return "Homebrew's recovery stick is plugged in. Take it out first.";
+  data_path(path, sizeof path, "notify-duration");
+  if (pl_write_all(path, &num, 1)) return "The choice could not be saved.";
+  pl_lock(); g_duration = step; pl_unlock();
+  pl_log("notifications: duration %u", step);
+  st_fmt(text, sizeof text, "%s: this is how long they stay.", NAME[step]);
+  post(0, T_ON, "Notification duration", text, 0);    /* to try it */
+  return 0;
+}
+
 void notify_json(st_buf *b)
 {
   u32 i;
   sb_str(b, ",\"notify\":{");
   for (i = 0; i < NKINDS; i++) sb_fmt(b, "%s\"%s\":%s", i ? "," : "", KINDS[i].name, g_off & KINDS[i].bit ? "false" : "true");
-  sb_str(b, ",\"why\":"); sb_json(b, g_why);
+  sb_fmt(b, ",\"duration\":%u,\"why\":", g_duration); sb_json(b, g_why);
   sb_str(b, "}");
 }

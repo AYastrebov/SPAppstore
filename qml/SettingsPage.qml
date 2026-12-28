@@ -95,8 +95,8 @@ Rectangle {
                 SettingRow {
                     u: settings.u; sub: true
                     visible: settings.tells.all === true
-                    title: "App updates"
-                    about: "Each app while it updates, and a summary."
+                    title: "Installs and updates"
+                    about: "Each app while it downloads, and when it is ready."
                     on: settings.tells.updating === true; active: store.online
                     onClicked: settings.flip(on, "/api/notify?what=updating&")
                 }
@@ -123,6 +123,14 @@ Rectangle {
                     about: "Discover looks for them once a day."
                     on: settings.tells.repos === true; active: store.online
                     onClicked: settings.flip(on, "/api/notify?what=repos&")
+                }
+                SettingSlider {
+                    u: settings.u
+                    visible: settings.tells.all === true && settings.tells.duration !== undefined
+                    title: "Notification duration"
+                    about: "How long one stays. Let go to see one."
+                    value: settings.tells.duration !== undefined ? settings.tells.duration : 2; names: ["Short", "Medium", "Long", "Extra long"]; active: store.online
+                    onPicked: store.act("/api/notify/duration?step=" + step)
                 }
             }
             SettingGroup {

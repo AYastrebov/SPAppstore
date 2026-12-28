@@ -89,19 +89,22 @@ def screen(ihu, folder):
     u.run(10, until=lambda: told)
     n = told[-1] if told else {}
     check("IHU %s: a notification reaches the unit, with Homebrew's icon and the numbers that worked in a car" % ihu, len(told) == 1 and n["title"] == "Notifications are on" and n["text"].startswith("Homebrew tells you") and
-          n["picture"].endswith("\\icon.png") and n["rest"] == "" and n["id"] == 1 and n["numbers"] == (8, 0, 0, 0, 0, 0, 0, 1, 15, 255), (told, u.log[-4:]))
+          n["picture"].endswith("\\icon.png") and n["rest"] == "" and n["id"] == 1 and n["numbers"] == (8, 0, 0, 2, 0, 0, 0, 1, 15, 255), (told, u.log[-4:]))
+    post("/api/notify/duration?step=3")
+    u.run(10, until=lambda: len(told) > 1)
+    check("IHU %s: the duration that is chosen goes to the unit with the next one, under a new number" % ihu, len(told) == 2 and told[1]["numbers"][3] == 3 and told[1]["id"] == 2, told)
     mark = u.root + "\\HDD3\\Qt\\0x000000C1\\data\\notify-step"
     u.run(5, until=lambda: not os.path.exists(mark))
     check("IHU %s: the safety mark is gone a moment later" % ihu, not os.path.exists(mark))
     v.qt["told"] = []
     post("/api/notify?what=all&on=0")
     u.run(5, until=lambda: v.qt["told"])
-    check("IHU %s: switched off, it is taken away again" % ihu, "requestDiscardNotification 1" in v.qt["told"], v.qt["told"])
+    check("IHU %s: switched off, it is taken away again" % ihu, "requestDiscardNotification 2" in v.qt["told"], v.qt["told"])
     os.makedirs(u.root + "\\UH1")
     open(u.root + "\\UH1\\homebrew_recovery", "w").close()
     r = post("/api/notify?what=all&on=1")
     u.run(3)
-    check("IHU %s: with the recovery stick in they cannot be switched on, and the unit is given nothing" % ihu, "recovery stick" in r and len(told) == 1, (r, told))
+    check("IHU %s: with the recovery stick in they cannot be switched on, and the unit is given nothing" % ihu, "recovery stick" in r and len(told) == 2, (r, told))
     os.remove(u.root + "\\UH1\\homebrew_recovery")
     os.rmdir(u.root + "\\UH1")
     for i in range(40):

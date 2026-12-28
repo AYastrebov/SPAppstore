@@ -174,7 +174,7 @@ static const char *install_arg(u32 job, char *err, u32 errcap)
   char *repo_url = pl_alloc(300);
   const char *res = "Out of memory.";
   u32 i;
-  int found = 0, from;
+  int found = 0, from, same = 0, update = 0;
   pl_lock(); from = g_arg.from; pl_unlock();
   if (!from) net_begin();
   if (app && repo_url) {
@@ -188,11 +188,18 @@ static const char *install_arg(u32 job, char *err, u32 errcap)
       for (i = 0, found = 0; i < g_st.nold && !found; i++)
         if (g_st.old[i].repo == g_arg.repo && g_st.old[i].id == g_arg.id && g_st.old[i].version_code == g_arg.version) { *app = g_st.old[i]; found = 1; }
     }
-    if (found) st_copy(repo_url, 300, g_st.repos[app->repo].url);
+    if (found) {
+      st_inst *s = store_installed(app->id);
+      st_copy(repo_url, 300, g_st.repos[app->repo].url);
+      same = s && !store_conflict(app, repo_url);
+      update = same && app->version_code > s->version_code;
+    }
     }
     pl_unlock();
     if (found) job_app(job, app->name);
+    if (found && !from) notify_loading(app, same);
     res = found ? do_install(job, app, repo_url, err, errcap) : "That app is no longer in the repository list. Refresh and try again.";
+    if (found && !from) notify_loaded(app, same, update, !res);
   }
   if (!from) net_end();
   pl_free(app); pl_free(repo_url);

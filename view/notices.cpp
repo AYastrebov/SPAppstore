@@ -2,7 +2,9 @@
  *
  * The call and its numbers were tried with the app SensusNotify in a car with an IHU 3.2: method 0 is a banner that also stays in
  * the notification centre, icon 15 the app's own picture (a PNG of 84 x 84). Numbers out of the unit's ranges make it drop
- * the message without a word, so they are fixed here. All of this runs on the thread that made the application object. */
+ * the message without a word, so they are fixed here. A banner stays as long as the duration says, whatever hide is; how many
+ * seconds that are is in a database of the unit that nobody has read. All of this runs on the thread that made the application
+ * object. */
 #include "view.h"
 #include "../core/net/notice.h"
 #include "../core/net/permit.h"
@@ -71,7 +73,7 @@ static bool show(unsigned tag)
   if (!++g_last) g_last = 1;                             /* always a new number: how the unit shows one again under its old number is not known */
   for (unsigned i = 0; i < NOTICE_TAGS; i++) if (g_ids[i] == g_last) g_ids[i] = 0;      /* 255 ago: the unit keeps 20 */
   memset(&m, 0, sizeof m);
-  m.id = g_last; m.priority = 8; m.tap = 1; m.icon = 15; m.level = 255;
+  m.id = g_last; m.priority = 8; m.duration = g_block->duration <= NOTICE_LONGEST ? (int)g_block->duration : 2; m.tap = 1; m.icon = 15; m.level = 255;
   for (int i = 0; i < 6; i++) {
     if (i == 3) put(&m.text[i], g_block->title, sizeof g_block->title);
     else if (i == 4) put(&m.text[i], g_block->text, sizeof g_block->text);

@@ -31,7 +31,7 @@ part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
 
-TELLS = {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "why": ""}
+TELLS = {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "duration": 2, "why": ""}
 REPORT = json.dumps({"format": 1, "homebrew": {"version": "1.4.7", "channel": "beta"}, "unit": {"ihu": "3.2", "ihu_from": "detected", "board_revision": 5, "board_structure": "0x00010000", "windows_ce": "7.0.2864"},
                      "hardware": {"cpu": "ARM level 15 revision 1", "cores": 4, "cpu_features": "0x0C00001B", "gpu": "RGX", "ram_mb": 2048, "ram_free_mb": 900, "storage_gb": 29, "storage_free_gb": 12},
                      "car": {"model_code": 4, "engine_code": 12, "propulsion_code": 1, "gearbox_code": 2, "ihu_level_code": 3, "amplifier_code": 2, "steering_code": 1, "driver_display_code": 2, "head_up_display_code": 1,
@@ -59,6 +59,8 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
         if self.path.startswith("/api/auto-add"):
             svc["auto-add"] = self.path.endswith("1")
+        if self.path.startswith("/api/notify/duration?step="):
+            svc["notify"] = dict(svc.get("notify", TELLS), duration=int(self.path[-1]))
         if self.path.startswith("/api/notify?what="):
             what, on = re.fullmatch(r"/api/notify\?what=(\w+)&on=([01])", self.path).groups()
             svc["notify"] = dict(svc.get("notify", TELLS), why="", **{what: on == "1"})
@@ -1070,7 +1072,7 @@ def main():
         picture("override")
 
         # ---- the unit's notifications
-        kinds = ["Show notifications", "App updates", "Updates ready", "New apps", "New repositories"]
+        kinds = ["Show notifications", "Installs and updates", "Updates ready", "New apps", "New repositories"]
         shown = lambda: [k for k in kinds if there(k)]
         order = [t for t in texts(named("settingsPage")) if t in ("Updates", "Notifications", "Apps", "Repositories", "This car", "Storage")]
         check("the settings are in groups", order == ["Updates", "Notifications", "Apps", "Repositories", "This car", "Storage"], order)
@@ -1083,6 +1085,26 @@ def main():
             tap(name)
             wait(0.4)
             check("the switch for " + name.lower() + " goes off and on", svc["posts"][-2:] == ["/api/notify?what=%s&on=%d" % (what, on) for on in (0, 1)], svc["posts"][-3:])
+        flick = named("settingsList")
+        flick.setProperty("contentY", 300)
+        wait(0.3)
+        bar = named("sliderTouch")
+        spot = lambda step: bar.mapToScene(QPointF(bar.width() * (0.06 + 0.88 * step / 3), bar.height() / 2)).toPoint()
+        line = bar.parentItem()
+        check("the slider for the duration is there, and stands where it was left", bar.isVisible() and line.property("now") == 2 and "Long" in texts(line), texts(line))
+        n = len(svc["posts"])
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, spot(2))
+        for step in (1.6, 2.4, 2.7, 3):
+            QTest.mouseMove(view, spot(step) + QPoint(0, 30))
+            wait(0.1)
+        check("it follows the finger, and says nothing to the service on the way", line.property("now") == 3 and "Extra long" in texts(line) and svc["posts"][n:] == [] and flick.property("contentY") == 300, (line.property("now"), svc["posts"][n:]))
+        picture("settings-slider")
+        QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, spot(3))
+        wait(1)
+        check("let go, the choice is kept", svc["posts"][n:] == ["/api/notify/duration?step=3"] and line.property("value") == 3 and line.property("now") == 3, (svc["posts"][n:], line.property("value")))
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spot(0))
+        wait(1)
+        check("a touch on a step goes there", svc["posts"][-1] == "/api/notify/duration?step=0" and line.property("now") == 0, svc["posts"][-2:])
         tap("Show notifications")
         wait(0.6)
         check("with all of them off the kinds are gone", svc["posts"][-1] == "/api/notify?what=all&on=0" and shown() == kinds[:1], (svc["posts"][-2:], shown()))

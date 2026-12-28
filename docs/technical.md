@@ -148,8 +148,8 @@ nothing. None of this needs an account, or uses GitHub's API with its hourly lim
 (`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
 
 **Notifications.** On as shipped (`core/store/notify.c`), each kind with its own switch in the settings; the file `notify-off` keeps what is
-off. An app that is updated has its own while that goes on, with its icon, its name and the version, also when it is updated in the background.
-Updates that are ready, new apps, new repositories and a summary of what was updated come with Homebrew's icon, each only once: `notify-seen`
+off. An app that is installed or updated has its own, with its icon, its name and the version: while it downloads, and then that it is there, or that
+it failed. That is so in the background, too. How long one stays is one of four steps of the unit, set with a slider (`notify-duration`); how many seconds they are is not known. Updates that are ready, new apps and new repositories come with Homebrew's icon, each only once: `notify-seen`
 has checksums of what is known. The service hands them to the screen's program through shared memory (`core/net/notice.h`), and that
 to the unit (`view/notices.cpp`), which draws them itself. To hear of new repositories, Discover searches once a day while that kind is on, when
 Homebrew is opened or updates in the background: what it asks is [above](#repositories). With

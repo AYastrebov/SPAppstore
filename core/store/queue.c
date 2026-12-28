@@ -24,50 +24,28 @@ static void skip_rest(void)
   for (i = 0; i < g_n; i++) if (g_queue[i].state == WAITS) g_queue[i].state = SKIPPED;
 }
 
-/* with the lock held: the updates of this list as one notification */
-static void tell(void)
-{
-  static char did[240], not[240];
-  u32 i, n = 0, bad = 0;
-  did[0] = not[0] = 0;
-  for (i = 0; i < g_n; i++) {
-    entry *e = &g_queue[i];
-    st_inst *s = store_installed(e->id);
-    char *to = e->state == DONE ? did : not;
-    if (!e->update || (e->state != DONE && e->state != FAILED)) continue;
-    if (e->state == DONE) n++; else bad++;
-    if (to[0]) st_cat(to, sizeof did, ", ");
-    st_cat(to, sizeof did, e->name);
-    if (to == did && s) { st_cat(to, sizeof did, " "); st_cat(to, sizeof did, s->version); }
-  }
-  notify_updated(n, did, bad, not);
-}
-
 static void queue_thread(void *arg)
 {
   u32 job = (u32)(size_t)arg, i, repo, id;
-  int own, update;
+  int own;
   char err[256];
   const char *why;
   for (;;) {
     pl_lock();
     for (i = 0; i < g_n && g_queue[i].state != WAITS; i++) {}
     if (i == g_n) {
-      tell();
       job_end(job, 0);                                /* with the lock held: what comes now begins a new list */
       pl_unlock();
       return;
     }
     g_queue[i].state = RUNS;
-    repo = g_queue[i].repo; id = g_queue[i].id; own = g_queue[i].own; update = g_queue[i].update;
+    repo = g_queue[i].repo; id = g_queue[i].id; own = g_queue[i].own;
     g_st.job.live = 0;
     job_app(job, g_queue[i].name);
     pl_unlock();
     job_phase(job, "starting", 0);
     why = own ? background_before(id, g_queue[i].name) : 0;      /* the name does not change while it runs */
-    if (!why && update) notify_updating(i, repo, id, g_queue[i].name);
     if (!why) why = install_listed(job, repo, id, err, sizeof err);
-    if (update) notify_updating_end(i);
     if (own) background_after(id, why);
     pl_lock();
     g_queue[i].state = why ? FAILED : DONE;

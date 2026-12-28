@@ -229,6 +229,9 @@ static void handle(int s)
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else if (!query(q, "what", arg, sizeof arg)) result(&out, "Which one?");
     else result(&out, notify_set(arg, v != 0));
+  } else if (st_eq(path, "/api/notify/duration")) {
+    if (!query(q, "step", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "Which duration?");
+    else result(&out, notify_duration(v));
   } else if (st_eq(path, "/api/auto-add")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, auto_set(v != 0));

@@ -63,6 +63,20 @@ def run(certs):
         at[0] = len(all_)
         return new
 
+    def told_of(*want):
+        """waits for what is said when apps were downloaded, pairs of (name, the end). One that was there before its "Downloading"
+        had its turn has only the end: the news, and whether they are right"""
+        got, end = [], time.time() + 15
+        while time.time() < end and [x[:2] for x in got if not x[1].startswith("Downloading")] != list(want):
+            got += news(1, 3)
+        left = [x[:2] for x in got]
+        for name, last in want:
+            if left and left[0][0] == name and left[0][1].startswith("Downloading version "):
+                left.pop(0)
+            if not left or left.pop(0) != (name, last):
+                return got, False
+        return got, not left
+
     def look():
         job("/api/refresh")
         end = time.time() + 10
@@ -72,7 +86,7 @@ def run(certs):
     switch = lambda what, on: api("/api/notify?what=%s&on=%d" % (what, on), post=True)
     try:
         s = start()
-        check("notify: all of them are on as shipped", s == {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "why": ""}, s)
+        check("notify: all of them are on as shipped", s == {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "duration": 2, "why": ""}, s)
         while state()["repos"]:
             api("/api/repo/remove?index=0", post=True)
         add_repo("https://localhost:%d/apps/spappstore.json" % WEB_PORT)
@@ -81,8 +95,8 @@ def run(certs):
         check("notify: what is there at the first look is no news", n == [], n)
         check("notify: repositories were searched for, once today", asked() == 1, asked())
         queue(A, B)
-        n = news()
-        check("notify: installing an app is no update", n == [] and len(state()["installed"]) == 2, n)
+        n, right = told_of(("Android Auto+", "Installed version 1.0"), ("Maps", "Installed version 1.0"))
+        check("notify: an app that is installed: its icon and name while it downloads, and when it is there", right and n[0][1] == "Downloading version 1.0" and n[1][2].endswith("0x%08X.png" % A) and len(state()["installed"]) == 2, n)
 
         publish(D, 100)
         look()
@@ -103,19 +117,14 @@ def run(certs):
         check("notify: nor again after a restart", n == [] and asked() == 1, (n, asked()))
 
         queue(A, B)
-        n = news(3)
+        n, right = told_of(("Android Auto+", "Updated to 2.0"), ("Maps", "Updated to 2.0"))
         pic = os.path.join(data, "notify", "0x%08X.png" % A)
-        check("notify: each app has its own while it is updated: its icon, its name and the version", [x[:2] for x in n[:2]] == [("Android Auto+", "Downloading version 2.0"), ("Maps", "Downloading version 2.0")] and
+        check("notify: each app has its own while it is updated: its icon, its name and the version", [x[:2] for x in n[:2]] == [("Android Auto+", "Downloading version 2.0"), ("Android Auto+", "Updated to 2.0")] and
               n[0][2].endswith("0x%08X.png" % A) and open(pic, "rb").read() == icons[A], n)
-        check("notify: an icon that is too large for the unit is not used", len(n) > 1 and n[1][2].endswith(own), n)
-        check("notify: and one says what was updated", len(n) == 3 and n[2][:2] == ("2 apps updated", "Android Auto+ 2.0, Maps 2.0") and n[2][2].endswith(own), n)
-        end = time.time() + 10
-        while time.time() < end:
-            now = {l[0]: l[1] for l in lines()}             # the last of each tag: empty when it was taken away
-            if not [x for x in now.values() if x in NAMES.values()]:
-                break
-            time.sleep(0.1)
-        check("notify: those of the apps are taken away again", not [x for x in now.values() if x in NAMES.values()], now)
+        check("notify: an icon that is too large for the unit is not used", right and all(x[2].endswith(own) for x in n[2:]), n)
+        check("notify: that it is updated has the app's icon, too", len(n) > 1 and n[1][2].endswith("0x%08X.png" % A), n)
+        now = {l[0]: l[2] for l in lines()}                 # the last of each tag
+        check("notify: which takes the place of the one before", sorted(x for x in now.values() if "2.0" in x) == ["Updated to 2.0"] * 2 and not [x for x in now.values() if "Downloading" in x], now)
         check("notify: no safety mark is left", not os.path.exists(step))
 
         answer(web, ["ann/one", "bob/two"])
@@ -133,6 +142,26 @@ def run(certs):
         queue(A)
         n = news()
         check("notify: and that one is silent", n == [] and [a["version"] for a in state()["installed"] if int(a["id"], 16) == A] == ["3.0"], n)
+        switch("updating", 1)
+        publish(C, 200)
+        look()
+        news(1)
+        index = os.path.join(repo, "spappstore.json")
+        queue(C)
+        told_of(("Radio", "Installed version 2.0"))
+        publish(C, 300)
+        look()
+        news(1)
+        broken = json.load(open(index, encoding="utf-8"))
+        for a in broken["apps"]:
+            if int(str(a["id"]), 0) == C:
+                a["sha256"] = "0" * 64
+        json.dump(broken, open(index, "w", encoding="utf-8"))
+        look()
+        queue(C)
+        n, right = told_of(("Radio", "Could not be updated. Open Homebrew to try again."))
+        check("notify: one that fails says so, under its name", right, n)
+        switch("updating", 0)
         switch("all", 0)
         s = start()
         check("notify: the switches are kept", s["all"] is False and s["updating"] is False and s["ready"] is True, s)
@@ -145,6 +174,14 @@ def run(certs):
         n = news(1)
         check("notify: switching them on shows how one looks", [x[0] for x in n] == ["Notifications are on"], n)
 
+        r = [api("/api/notify/duration" + q, post=True) for q in ("", "?step=4", "?step=x", "?step=3")]
+        n = news(1)
+        check("notify: the duration is one of four, and choosing one shows it", [x["ok"] for x in r] == [False, False, False, True] and len(n) == 1 and n[0][1].startswith("Extra long") and state()["notify"]["duration"] == 3, (r, n))
+        check("notify: and it is kept", start()["duration"] == 3)
+        job("/api/install?repo=0&id=0x%x&version=300" % A)
+        n, right = told_of(("Android Auto+", "Installed version 3.0"))
+        check("notify: going back to an older version says which", right, n)
+
         # ---- the recovery stick
         stick = os.path.join(root, "UH1")
         os.makedirs(stick)
@@ -156,6 +193,7 @@ def run(certs):
         check("notify: the recovery stick switches them off, and it says so", s["all"] is False and "recovery stick" in s["why"], s)
         at[0] = len(lines())
         r = switch("all", 1)
+        check("notify: with it in the duration cannot be changed either", not api("/api/notify/duration?step=1", post=True)["ok"])
         look()
         queue(A)
         n = news()
@@ -200,10 +238,10 @@ def run(certs):
         subprocess.check_call(REPO_TOOL + ["add", upd, newer, "--version", "9"], **QUIET)
         look()
         n = news(1)
-        check("notify: a newer Homebrew counts as an update", n and n[0][0] == "1 app ready to update" and n[0][1] == "Homebrew", n)
+        check("notify: a newer Homebrew counts as an update", n and n[0][0] == "2 apps ready to update" and n[0][1] == "Radio, Homebrew", n)
         api("/api/selfupdate", post=True)
         n = news(2, 40)
-        check("notify: and says that it is downloaded, and then that it is there", [x[0] for x in n] == ["Homebrew", "1 app updated"] and n[0][1] == "Downloading version 9" and n[1][1].startswith("Homebrew "), n)
+        check("notify: and says that it is downloaded, and then that it is there", [x[0] for x in n] == ["Homebrew", "Homebrew"] and n[0][1] == "Downloading version 9" and n[1][1].startswith("Updated to "), n)
         check("notify: with no mark left that would switch them off", state()["notify"]["all"] and not os.path.exists(step), state()["notify"])
     finally:
         stop_services()

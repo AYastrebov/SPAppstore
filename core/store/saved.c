@@ -231,7 +231,7 @@ void store_init(void)
   auto_load();
   logs_load();
   telemetry_load();
-  if (g_st.updated) notify_updated(1, "Homebrew " ST_VERSION, 0, "");
+  if (g_st.updated) notify_updated_self();
   own_icons();
   trial_load();
   pl_log("store ready: %u repositories, %u apps installed by the Store", g_st.nrepos, g_st.ninst);

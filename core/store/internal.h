@@ -146,9 +146,9 @@ void telemetry_json(st_buf *b);                                /* with the lock 
 void notify_load(void);
 void notify_look(void);                                        /* after the repositories were read: updates and apps that are new */
 void notify_found(void);                                       /* after a search: repositories that are new */
-void notify_updating(u32 at, u32 repo, u32 id, const char *name);      /* the app at this place of the queue */
-void notify_updating_end(u32 at);
-void notify_updated(u32 n, const char *which, u32 failed, const char *not_these);
+void notify_loading(const st_app *app, int same);              /* it is downloaded. same: what is installed with its ID is the same app */
+void notify_loaded(const st_app *app, int same, int update, int ok);   /* and that is over: takes the place of the one before */
+void notify_updated_self(void);
 void notify_self(const char *version);                         /* the Store updates itself; 0: that has ended */
 void notify_off(const char *why);                              /* switches all of them off; why: for the user to read */
 void notify_json(st_buf *b);                                   /* with the lock held */
