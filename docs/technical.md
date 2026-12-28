@@ -145,7 +145,8 @@ repositories, and last the branches and betas. The last connection is kept for t
 (`core/net/http.c`), so all repositories on GitHub take one connection; `net_end` closes it, before the network permit goes back.
 Each index is asked for with the ETag of the one that is here already: if it is still the same, GitHub answers `304` and sends
 nothing. None of this needs an account, or uses GitHub's API with its hourly limit. The refresh when Homebrew opens
-(`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
+(`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all. Tapped during
+the one from opening, it does so as soon as that is over.
 
 **Notifications.** On as shipped (`core/store/notify.c`), each kind with its own switch in the settings; the file `notify-off` keeps what is
 off. An app that is installed or updated has its own, with its icon, its name and the version: while it downloads, and then that it is there, or that

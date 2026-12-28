@@ -1613,6 +1613,17 @@ def main():
         picture("opening")
         wait(4.5)
         check("and that goes when it is done", banner.height() == 0 and "Refreshing" not in texts(plane), texts(plane))
+        n = len(svc["posts"])
+        check("opening the app once more", reopen(0))
+        tap("Refresh"); tap("Refresh")
+        wait(1)
+        refreshes = lambda: [p for p in svc["posts"][n:] if p.startswith("/api/refresh")]
+        check("Refresh during that waits for it", refreshes() == ["/api/refresh?auto=1"], refreshes())
+        wait(4)
+        check("then everything is read, the branches too", refreshes() == ["/api/refresh?auto=1", "/api/refresh"] and store.property("looking") and "Refreshing" in texts(plane), (refreshes(), texts(plane)))
+        tap("Refresh")
+        wait(6.5)
+        check("once: another tap during that adds nothing", len(refreshes()) == 2 and not store.property("looking") and banner.height() == 0, refreshes())
         check("trying again without a connection does not show each time", reopen(2) and "Refreshing" not in texts(plane) and banner.height() == 0, texts(plane))
         svc["until"] = 0
         svc.update(phase="x", long=0.4)
