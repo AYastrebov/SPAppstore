@@ -195,6 +195,7 @@ int update_on_start(void)
   }
   if (t.waiting) { g_st.update_pending = 1; g_last_try = pl_ticks(); }
   else finished();
+  g_st.updated = staged == ST_VERSION_CODE && !older;
   return 0;
 }
 

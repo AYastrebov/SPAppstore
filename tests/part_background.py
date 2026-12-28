@@ -107,7 +107,7 @@ def run(certs, part="background"):
 
     def enable():
         r = api("/api/background?on=1", post=True)
-        return r, until(lambda s: s["background"]["state"] != "first" and not (s["background"]["state"] == "off" and s["background"]["running"]))["background"]
+        return r, until(lambda s: s["background"]["state"] != "first" and not s["background"]["running"])["background"]
 
     try:
         b = start(False)

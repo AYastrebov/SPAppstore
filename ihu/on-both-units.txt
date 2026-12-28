@@ -89,8 +89,10 @@ GetAdaptersInfo
 ?registerAppDescriptions@QIVIBuiltInSystemUI@@QAAXVQString@@00W4SliderType@1@III_N@Z
 ?reportDidSetWidgetStateCompleted@QIVIBuiltInSystemUI@@QBAXW4DrawingResult@1@@Z
 ?reportWillSetWidgetStateCompleted@QIVIBuiltInSystemUI@@QBAXW4PausingResult@1@@Z
+?requestDiscardNotification@QIVIBuiltInSystemUI@@QBAXE@Z
 ?requestFullScreenView@QIVIBuiltInSystemUI@@QBAXXZ
 ?requestGetStartUpInformation@QIVIBuiltInSystemUI@@QBA?AUSystemUI_StartUpInfo@@XZ
+?requestNotificationMessage@QIVIBuiltInSystemUI@@QBAXABUBuiltInSystemUI_MessageParam@@@Z
 ?requestSwitchImageOperationOnTile@QIVIBuiltInSystemUI@@QAAX_N@Z
 
 @dll nstandardlib.dll

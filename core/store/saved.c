@@ -222,6 +222,7 @@ void store_init(void)
   channel_load();
   listed_load();
   discover_load();
+  notify_load();                                      /* before the next one, which may find the recovery stick */
   background_load();
   autostart_load();
   detect_ihu();
@@ -230,6 +231,7 @@ void store_init(void)
   auto_load();
   logs_load();
   telemetry_load();
+  if (g_st.updated) notify_updated(1, "Homebrew " ST_VERSION, 0, "");
   own_icons();
   trial_load();
   pl_log("store ready: %u repositories, %u apps installed by the Store", g_st.nrepos, g_st.ninst);

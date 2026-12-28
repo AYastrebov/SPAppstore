@@ -463,6 +463,7 @@ static void refresh_thread(void *arg)
   net_end();
   job_end(job, 0);
   if (used && k) icons_start();                       /* the pictures come in after the list */
+  if (used && (k || g_source_read) && !background_runs()) notify_look();      /* a round tells at its end what it has left */
   telemetry_after_refresh(k || g_source_read);
 }
 

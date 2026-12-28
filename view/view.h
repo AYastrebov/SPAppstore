@@ -17,6 +17,11 @@ extern bool g_shown;                                 /* the window can be seen; 
 bool permit_start();                                 /* false: the service cannot ask this view for the network */
 void permit_stop();
 
+/* notices.cpp */
+void notices_init(QIVIBuiltInSystemUI *ui, HANDLE ivi);
+void notices_tick();                                 /* with each look at what the service wants */
+void notices_stop();
+
 /* self_install.cpp */
 bool view_is_staged();                               /* this is the staged copy, started as the installer */
 int view_self_install();                             /* 1: this process must end */

@@ -95,6 +95,7 @@ Rectangle {
     property bool canAuto: !!(st && st.autoAdd !== undefined && st.discover)       // an older service does not add any by itself
     property bool autoAdd: canAuto && st.autoAdd === true         // what Discover finds goes into the list by itself
     property bool addAsk: !st || st.addAsk !== false              // Discover asks before it adds one
+    property var notify: (st && st.notify) ? st.notify : null      // the unit's notifications: which are on. null: the service is older
     property bool details: !!(st && st.details)                   // a card can be opened, to see all there is to know of the app
     property bool installAsk: !st || st.installAsk !== false      // so does the Apps tab before it installs one
     property bool uninstallAsk: !st || st.uninstallAsk !== false  // and the Installed tab before it removes one
@@ -681,7 +682,8 @@ Rectangle {
         }
     }
 
-    // ---- over everything else ------------------------------------------------------
+    // ---- over everything else; the settings first: what is asked from there comes over them ----
+    SettingsPage { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
     UsbDialog { id: usbList; anchors.fill: parent; store: root }
     DiscoverDialog { id: discoverList; anchors.fill: parent; store: root; onSearchAsked: searchKeys.ask(discoverList) }
     SourceDialog { id: sourceChoice; anchors.fill: parent; store: root }
@@ -700,7 +702,6 @@ Rectangle {
     BranchDialog { id: branchChoice; anchors.fill: parent; store: root }
     VersionDialog { id: versionChoice; anchors.fill: parent; store: root }
     InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions); onShareAsked: share.askAgain() }
-    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
     LogDaysDialog { id: logDays; anchors.fill: parent; store: root }
     TelemetryDialog { id: share; anchors.fill: parent; store: root }
     Diagnostics { id: logs; anchors.fill: parent; u: root.u; store: root }

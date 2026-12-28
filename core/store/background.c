@@ -279,8 +279,9 @@ static void rescue(const char *name)
   pl_log("background: the recovery stick is there: %s", name);
   queue_stop();
   autostart_set(0);
+  notify_off("The recovery stick switched them off.");
   for (i = 0; i < n; i++) { int r = silence(ids[i]); if (r) had++; if (r < 0) bad++; }
-  st_fmt(why, sizeof why, "The recovery stick is plugged in (%s). Updates in the background are off, no app opens with the car, and no service of an app that Homebrew installed starts with the unit any more (%u had one). Install an app again to get its service back.%s",
+  st_fmt(why, sizeof why, "The recovery stick is plugged in (%s). Updates in the background and notifications are off, no app opens with the car, and no service of an app that Homebrew installed starts with the unit any more (%u had one). Install an app again to get its service back.%s",
          name, had, bad ? " Some could not be changed: restart the unit with the stick in." : "");
   switch_off(why);
 }
@@ -540,6 +541,7 @@ static u32 code_of(u32 id)                            /* of the version that a r
 }
 
 int background_working(void) { return g_bg.working; }
+int background_runs(void) { return g_bg.running; }
 
 const char *background_before(u32 id, const char *name)
 {
@@ -641,6 +643,11 @@ static void update_all(void)
       if (!begin("Watching the unit after the updates", 0)) { rest(SETTLE_MS); unmark(); }
     }
   }
+  if (!g_bg.stop && !begin("Looking for new repositories", 0)) {
+    u32 i;
+    if (notify_search()) for (i = 0; i < 900 && discover_looks() && !g_bg.stop && !g_st.quit; i++) pl_sleep(200);
+    unmark();
+  }
   if (!g_bg.stop) update_self();
 }
 
@@ -654,6 +661,7 @@ static void round_thread(void *arg)
   else if (state == SECOND) test_second();
   else if (state == ON && recorded()) update_all();
   permit_alone(0);
+  if (!g_st.quit) notify_look();
   if (g_bg.stop && g_bg.marked) unmark();
   pl_lock(); g_bg.running = 0; pl_unlock();
 }

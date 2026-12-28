@@ -95,6 +95,7 @@ static void reboot_thread(void *arg)
 {
   (void)arg;
   pl_sleep(1000);                                     /* time for the answer to reach the screen */
+  notify_settle();
   pl_reboot();
 }
 
@@ -160,7 +161,7 @@ static void handle(int s)
     int bad;
     telemetry_wanted();
     bad = store_start_refresh(!query(q, "auto", arg, sizeof arg));
-    if (!bad) auto_look();
+    if (!bad) { auto_look(); notify_search(); }
     result(&out, bad ? "Another job is running." : 0);
   }
   else if (st_eq(path, "/api/cache/clear")) result(&out, store_cache_clear());
@@ -224,6 +225,10 @@ static void handle(int s)
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else if (!query(q, "what", arg, sizeof arg)) result(&out, "Which question?");
     else result(&out, ask_set(arg, v != 0));
+  } else if (st_eq(path, "/api/notify")) {
+    if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
+    else if (!query(q, "what", arg, sizeof arg)) result(&out, "Which one?");
+    else result(&out, notify_set(arg, v != 0));
   } else if (st_eq(path, "/api/auto-add")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, auto_set(v != 0));

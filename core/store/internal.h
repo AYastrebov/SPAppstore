@@ -89,6 +89,7 @@ int pack_app(const char *zip, const char *base, const char *over);     /* an app
 const char *cpu_check(const char *dir, const char *view, char *err, u32 cap);
 
 /* background.c */
+int background_runs(void);                                     /* a round of it goes on: a test, or the updates */
 int background_working(void);                                  /* the job that runs now was begun by it: nobody is watching */
 const char *background_before(u32 id, const char *name);       /* around each app of its queue: 0, or why it is not to be done */
 void background_after(u32 id, const char *why);
@@ -140,6 +141,17 @@ void discover_json(st_buf *b);
 void telemetry_load(void);
 void telemetry_after_refresh(int online);
 void telemetry_json(st_buf *b);                                /* with the lock held */
+
+/* notify.c */
+void notify_load(void);
+void notify_look(void);                                        /* after the repositories were read: updates and apps that are new */
+void notify_found(void);                                       /* after a search: repositories that are new */
+void notify_updating(u32 at, u32 repo, u32 id, const char *name);      /* the app at this place of the queue */
+void notify_updating_end(u32 at);
+void notify_updated(u32 n, const char *which, u32 failed, const char *not_these);
+void notify_self(const char *version);                         /* the Store updates itself; 0: that has ended */
+void notify_off(const char *why);                              /* switches all of them off; why: for the user to read */
+void notify_json(st_buf *b);                                   /* with the lock held */
 
 /* icons.c */
 int icon_png(const u8 *p, u32 n);

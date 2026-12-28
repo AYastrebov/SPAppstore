@@ -31,6 +31,7 @@ part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
 
+TELLS = {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "why": ""}
 REPORT = json.dumps({"format": 1, "homebrew": {"version": "1.4.7", "channel": "beta"}, "unit": {"ihu": "3.2", "ihu_from": "detected", "board_revision": 5, "board_structure": "0x00010000", "windows_ce": "7.0.2864"},
                      "hardware": {"cpu": "ARM level 15 revision 1", "cores": 4, "cpu_features": "0x0C00001B", "gpu": "RGX", "ram_mb": 2048, "ram_free_mb": 900, "storage_gb": 29, "storage_free_gb": 12},
                      "car": {"model_code": 4, "engine_code": 12, "propulsion_code": 1, "gearbox_code": 2, "ihu_level_code": 3, "amplifier_code": 2, "steering_code": 1, "driver_display_code": 2, "head_up_display_code": 1,
@@ -58,6 +59,9 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
         if self.path.startswith("/api/auto-add"):
             svc["auto-add"] = self.path.endswith("1")
+        if self.path.startswith("/api/notify?what="):
+            what, on = re.fullmatch(r"/api/notify\?what=(\w+)&on=([01])", self.path).groups()
+            svc["notify"] = dict(svc.get("notify", TELLS), why="", **{what: on == "1"})
         if self.path.startswith("/api/details"):
             svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/logs/keep?days="):
@@ -122,7 +126,7 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -181,7 +185,22 @@ def main():
                 todo += i.childItems()
         raise LookupError(label)
 
+    def reach(label):
+        """scrolls the settings to the line that has this"""
+        flick = named("settingsList")
+        todo = [flick] if flick else []
+        while todo:
+            i = todo.pop()
+            if i.property("label") == label and i.isVisible():
+                y = i.mapToItem(flick, QPointF(0, 0)).y()
+                if y < 8 or y + i.height() > flick.height() - 8:
+                    flick.setProperty("contentY", max(0, min(flick.property("contentHeight") - flick.height(), flick.property("contentY") + y - flick.height() / 2)))
+                    wait(0.2)
+                return
+            todo += i.childItems()
+
     def tap(label):
+        reach(label)
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, button(label)[1])
         wait(0.3)
 
@@ -420,6 +439,7 @@ def main():
         wait(0.3)
         check("the settings have the same switch", auto() == [True, True] and any("One you remove stays away" in t for t in texts(plane)), auto())
         picture("settings-auto")
+        reach(both)
         i = switches(named("settingsPage"))[0]
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint())
         wait(0.6)
@@ -1048,6 +1068,51 @@ def main():
         check("the switch for the IHU checks goes on and off", flip() is True and flip() is False, svc["posts"])
         flip()
         picture("override")
+
+        # ---- the unit's notifications
+        kinds = ["Show notifications", "App updates", "Updates ready", "New apps", "New repositories"]
+        shown = lambda: [k for k in kinds if there(k)]
+        order = [t for t in texts(named("settingsPage")) if t in ("Updates", "Notifications", "Apps", "Repositories", "This car", "Storage")]
+        check("the settings are in groups", order == ["Updates", "Notifications", "Apps", "Repositories", "This car", "Storage"], order)
+        check("notifications have a switch for all, and one for each kind", shown() == kinds, shown())
+        reach("New apps")
+        picture("settings-notify")
+        for name, what in zip(kinds[1:], ("updating", "ready", "apps", "repos")):
+            tap(name)
+            wait(0.4)
+            tap(name)
+            wait(0.4)
+            check("the switch for " + name.lower() + " goes off and on", svc["posts"][-2:] == ["/api/notify?what=%s&on=%d" % (what, on) for on in (0, 1)], svc["posts"][-3:])
+        tap("Show notifications")
+        wait(0.6)
+        check("with all of them off the kinds are gone", svc["posts"][-1] == "/api/notify?what=all&on=0" and shown() == kinds[:1], (svc["posts"][-2:], shown()))
+        svc["notify"]["why"] = "The recovery stick switched them off."
+        wait(2)
+        check("when it was not the user, it says why", "Switched off to be safe. The recovery stick switched them off." in texts(plane), texts(plane))
+        picture("settings-notify-off")
+        tap("Show notifications")
+        wait(0.6)
+        check("and they come back", shown() == kinds, shown())
+        reach("Show app details")
+        x, p = button("Show app details")
+        n = len(svc["posts"])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, p.y()))
+        wait(0.6)
+        check("a touch on the words of a line counts, too", svc["posts"][n:] == ["/api/details?on=1"], svc["posts"][n:])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, p.y()))
+        wait(0.6)
+        store.setProperty("notice", "The choice could not be saved.")
+        wait(0.3)
+        check("a choice that was not kept is said on the page itself", "The choice could not be saved." in texts(named("settingsPage")), texts(named("settingsPage"))[:4])
+        picture("settings-trouble")
+        store.setProperty("notice", "")
+        place = plane.property("safeHeight")
+        plane.setProperty("safeHeight", 200)
+        wait(0.5)
+        check("the small tile is not covered by it", named("settingsPage").opacity() == 0)
+        plane.setProperty("safeHeight", place)
+        wait(0.5)
+        check("and the page is there again after it", named("settingsPage").opacity() == 1)
         # ---- updates without the screen
         blank = {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}
         about = lambda: [x for x in texts(plane) if x.startswith(("Updates apps and Homebrew", "The test did not", "On."))]
@@ -1355,6 +1420,7 @@ def main():
         confirm_box.setProperty("visible", False)
         svc.update(newest=False, channels=[], newestCode=0)
         svc["versions"], svc["older"] = [], []
+        tap("Close")
         wait(2)
         tap("Repositories")
 
@@ -1629,8 +1695,8 @@ def main():
         svc["can"] = "3.1, 3.2"
         wait(2)
         tap_item("settingsIcon")
-        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Update in the background", "Override IHU checks", "Add repositories automatically")]
-        check("home screen: the settings fit, with every line there can be", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
+        ys = [button(b)[1].y() for b in ("Close", "Change", "Update in the background")]
+        check("home screen: the settings fit", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
               named("settingsPage") and [x for x in texts(plane) if x == "Settings"], ys)
         picture("small-settings")
         flick = named("settingsList")

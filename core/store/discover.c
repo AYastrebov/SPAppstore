@@ -338,7 +338,7 @@ static void look_thread(void *arg)
   rc = rc || err[0];
   if (!rc) discover_save();
   pl_lock(); g_dis.looking = 0; pl_unlock();          /* only now: the cache can be cleared again */
-  if (!rc) auto_add();
+  if (!rc) { notify_found(); auto_add(); }
 }
 
 int discover_looks(void) { int is; pl_lock(); is = g_dis.looking; pl_unlock(); return is; }

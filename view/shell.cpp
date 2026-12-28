@@ -243,6 +243,8 @@ static bool link_signal(QObject *sender, const char *signal, QObject *receiver, 
 struct LateImport { void **slot; const char *name; };
 extern "C" LateImport late_IVIExtension[];                /* made by ihu/toolchain.py from qt.imports */
 
+static HANDLE g_ivi;
+
 static bool load_ivi()
 {
   HANDLE m = LoadLibraryW(L"IVIExtension.dll");
@@ -259,6 +261,7 @@ static bool load_ivi()
   if (!register_app) ihu_log(L"[store] IVIExtension.dll cannot register a name for the tile");
   wsprintfW(tile_picture, L"%sapp\\tile_icon.png", g_base);
   ihu_log(L"[store] IVIExtension.dll loaded");
+  g_ivi = m;
   return true;
 }
 
@@ -271,6 +274,7 @@ StoreShell *shell_start(QQuickView *view)
   StoreShell *shell = new (ihu_alloc(sizeof(StoreShell) + 64)) StoreShell(view, sysui);
   link_signal(view->object(), "2frameSwapped()", shell, "1onFrame()", L"frameSwapped");
   if (sysui) {
+    notices_init(sysui, g_ivi);
     link_signal(sysui->object(), "2notifyWillSetWidgetState()", shell, "1onWill()", L"notifyWillSetWidgetState");
     link_signal(sysui->object(), "2notifyDidSetWidgetState()", shell, "1onDid()", L"notifyDidSetWidgetState");
     link_signal(sysui->object(), "2notifyImageOperationOnTile(GestureOperation)", shell, "1onGesture()", L"notifyImageOperationOnTile");

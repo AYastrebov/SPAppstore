@@ -147,6 +147,15 @@ Each index is asked for with the ETag of the one that is here already: if it is 
 nothing. None of this needs an account, or uses GitHub's API with its hourly limit. The refresh when Homebrew opens
 (`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
 
+**Notifications.** On as shipped (`core/store/notify.c`), each kind with its own switch in the settings; the file `notify-off` keeps what is
+off. An app that is updated has its own while that goes on, with its icon, its name and the version, also when it is updated in the background.
+Updates that are ready, new apps, new repositories and a summary of what was updated come with Homebrew's icon, each only once: `notify-seen`
+has checksums of what is known. The service hands them to the screen's program through shared memory (`core/net/notice.h`), and that
+to the unit (`view/notices.cpp`), which draws them itself. To hear of new repositories, Discover searches once a day while that kind is on, when
+Homebrew is opened or updates in the background: what it asks is [above](#repositories). With
+[the recovery stick](background.md#the-recovery-stick) plugged in there is no notification and no such search, and all of them are switched off.
+So they are when the unit went down while one was handed over, or when that crashed the screen's program twice. The settings then say why.
+
 **The cache.** `data\listed.bin` has the apps, `data\discover.bin` what Discover found, `data\icons` the pictures. All of it can be
 read again: *Clear cache and logs* in the settings deletes it and does so (`core/store/cache.c`). It also
 deletes the logs in the folder all apps share, which go after some days anyway (`core/store/logs.c`; [logging.md](logging.md)). A new version of Homebrew does not use the

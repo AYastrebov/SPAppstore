@@ -47,6 +47,10 @@ go on using Homebrew meanwhile.
 **Update in the background** in the settings does that by itself when the car starts, for Homebrew too. It is off as shipped, begins with a
 test run, switches itself off if anything crashes, and has not been tried in a car yet. [How it works](docs/background.md)
 
+**Notifications** in the settings has the car tell you about updates, new apps and new repositories, and about each app while it is updated. They
+are on as shipped, and each kind has its own switch. For new repositories Discover searches once a day; switch *New repositories* off to
+stop that. The banners have not been tried with every IHU yet. [How it works](docs/technical.md#repositories)
+
 If the car says *"a newer version is installed"*, see [Installing onto a real head unit](docs/car-install.md).
 
 ## Build it yourself

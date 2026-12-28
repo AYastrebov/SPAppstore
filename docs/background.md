@@ -49,7 +49,7 @@ only after it has run for a minute. If it still happens, use the VBF for [a unit
 
 A USB stick with a **file named `homebrew_recovery`**, at the top or one folder down. What is in the file does not matter, nor does an ending
 (`homebrew_recovery.txt`), nor capitals: an empty text file will do. The service looks when it starts, before every step, and when a stick is plugged in. It then switches off updates in the background,
-*Start with car*, and the services of **all apps that Homebrew installed**. Neither can be switched on while the stick is in. Installing an app again brings its service
+[notifications](technical.md#repositories), *Start with car*, and the services of **all apps that Homebrew installed**. None of these can be switched on while the stick is in. Installing an app again brings its service
 back. Apps that came to the unit another way are left alone, and so are services that already run, until the unit starts again.
 
 ## What is updated, and how

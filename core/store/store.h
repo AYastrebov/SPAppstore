@@ -93,6 +93,7 @@ typedef struct {
   char channel[64];                   /* the beta updates come from (channel.c); "" = the full releases */
   char channels[2048];                /* the betas there are, one to a line */
   int update_pending;                 /* an update is in place except for files that are in use */
+  int updated;                        /* this start is the first one of a newer version */
   int update_finish;                  /* it went in the old way: the unit is asked to take it over (selfupdate.c) */
   int unit_started;                   /* the unit started this service, and can close it */
   int quit, relaunch;                 /* end the API loop; then start the service again */
@@ -166,6 +167,11 @@ u8 *icon_bytes(u32 repo, u32 id, u32 *n);
 const char *usb_look(int how, u32 look, u32 k);       /* reads the folder shown, or goes to another, in the background; these two: 0, or why not */
 const char *usb_install(u32 look, u32 k, int replace);           /* file k of the list with this number */
 u8 *usb_icon(u32 look, u32 k, u32 *n);
+
+/* ---- the unit's notifications (notify.c) -------------------------------------- */
+const char *notify_set(const char *what, int on);     /* "all", "updating", "ready", "apps" or "repos"; 0, or why not */
+void notify_settle(void);                             /* before this service or the unit is ended: that is no crash */
+int notify_search(void);                              /* lets Discover search if it has not done so today and that is wanted; 1: it does */
 
 /* ---- repositories others have published (discover.c) -------------------------- */
 const char *auto_set(int on);                         /* adds what is found to the list by itself, or not (autoadd.c); 0, or why not */
