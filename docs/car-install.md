@@ -105,7 +105,14 @@ It can only work if the offer comes before the next restart. If it does not: **S
 stays up long enough for it. That erases personal data, and it is not known whether it removes `\HDD3\Qt`. After that it is a
 workshop with VIDA (an IHU software reload).
 
-The letters `<XX>` must be higher than those of the installed version and lower than those of the next release.
+**Which rescue file, and what goes in after it.** The unit may refuse one whose letters are not higher than the last ones it took (not
+tried in a car with these files). Each release page names the letters of its Homebrew.
+
+* Up to build 31 the rescue file always has `BT`, which is lower than the `DF` of 1.6.0. From build 32 (`DH`) on each build has a
+  rescue file of its own, with the next letters after its Homebrew's.
+* Take the rescue file from the page of the build that is in the car. If that build is older than `DH`, or you do not know its
+  letters, take the one of the latest release. A beta built after that release has higher letters: for it take the beta's own.
+* If the unit then refuses the normal file (`Homebrew_v<version>.vbf`) of the same build, whose letters are lower, it takes that of a later build.
 
 ## Version letters — the thing that bites you
 
