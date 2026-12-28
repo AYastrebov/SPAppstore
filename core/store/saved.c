@@ -227,6 +227,7 @@ void store_init(void)
   detect_ihu();
   ihu_load_any();
   asks_load();
+  auto_load();
   logs_load();
   own_icons();
   trial_load();

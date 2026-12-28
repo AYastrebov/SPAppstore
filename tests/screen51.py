@@ -84,7 +84,9 @@ Item {
         [function () { return s.busy }, function () { rows("while apps are updated", s.offers.length) }],
         [function () { return idle() && old() === 0 }, function () { check("all are up to date", old() === 0, old()); s.tab = "installed" }],
         [idle, function () { rows("installed, after the updates", s.installed.length); s.tab = "repos" }],
-        [idle, function () { rows("the repositories are still there", 3); Qt.quit() }]]
+        [idle, function () { rows("the repositories are still there", 3); check("none is added automatically so far", !s.autoAdd, ""); s.act("/api/auto-add?on=1") }],
+        [function () { return s.autoAdd && read(8) }, function () { rows("those that Discover found were added automatically, but for the one that was removed", 8); check("they say so", s.repos.filter(function (r) { return r.auto }).length === 5, JSON.stringify(s.repos)); s.act("/api/auto-add?on=0") }],
+        [function () { return !s.autoAdd && idle() }, function () { rows("they stay when that is switched off", 8); Qt.quit() }]]
     property int at: 0
     property int waited: 0
     Timer { interval: 100; running: true; repeat: true

@@ -73,6 +73,8 @@ is among them by itself, some time after it is published. To keep it off that pa
   opened. Until it has, or without a connection, the page shows what it knew the last time.
 * This only hides it from that page. **It is not private**: anyone who knows the address can still add it, and see it on GitHub.
   Homebrew cannot read a repository that is private on GitHub.
+* Users can switch on **Add repositories automatically**. Then each one that page would show goes into their list by itself. A later
+  `false` keeps it from being added to more lists, but does not take it out of those it is in.
 * One without apps is not shown either, nor one whose file cannot be read at that moment.
 
 At first the page leaves out what is in the user's list already; **All** shows those too. **Search** there looks for words in the name, the

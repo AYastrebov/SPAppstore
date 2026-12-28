@@ -333,10 +333,21 @@ static void look_thread(void *arg)
   if (g_dis.partly) st_fmt(g_dis.error, sizeof g_dis.error, "Some repositories may be missing. %s", why);
   g_dis.at = pl_ticks();
   g_dis.looked = !rc && !err[0];
-  g_dis.looking = 0;
   pl_unlock();
   pl_free(all); pl_free(old);
-  if (!rc && !err[0]) discover_save();
+  rc = rc || err[0];
+  if (!rc) discover_save();
+  pl_lock(); g_dis.looking = 0; pl_unlock();          /* only now: the cache can be cleared again */
+  if (!rc) auto_add();
+}
+
+int discover_looks(void) { int is; pl_lock(); is = g_dis.looking; pl_unlock(); return is; }
+
+int discover_name(u32 i, char *full, u32 cap)
+{
+  if (!g_dis.looked || i >= g_dis.n) return 0;
+  st_copy(full, cap, g_dis.f[i].full);
+  return 1;
 }
 
 const char *discover_look(int again)

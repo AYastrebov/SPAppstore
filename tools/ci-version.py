@@ -16,7 +16,8 @@ CONF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 FIRST = "BM"                        # the last letters used by hand: never change this
 # Letters after FIRST that other files with the same part number (31667039) have. A unit refuses the letters it was given last,
 # whichever app they came with. Builds skip these. Only ever add letters that no build has had yet: the later ones move up.
-RESERVED = {"BT": "Homebrew_rescue.vbf", "CC": "a test build made by hand", "CD": "FileExport PRO 1.0.13", "CF": "SensusMirror 0.1.1-beta"}
+RESERVED = {"BT": "Homebrew_rescue.vbf", "CC": "a test build made by hand", "CD": "FileExport PRO 1.0.13", "CF": "SensusMirror 0.1.1-beta",
+            "CG": "1.1.6-test-early", "CH": "1.1.7-test-early"}
 BASE_BUILD = 12                     # the build that gets the version in app.conf as it is
 
 

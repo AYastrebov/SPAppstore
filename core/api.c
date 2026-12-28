@@ -29,6 +29,7 @@
  *   POST /api/ihu?version=3.2            which IHU it is, where the hardware leaves two open
  *   POST /api/ihu-any?on=1|0             let apps for other IHU versions in, or not
  *   POST /api/ask?what=add|install&on=1|0  ask before Discover adds a repository, or before an app is installed, or not
+ *   POST /api/auto-add?on=1|0            put the repositories that Discover finds into the list by itself, or not
  *   POST /api/details?on=1|0            tell more about each app in the state (its package's address and SHA-256, its folder), or not
  *   POST /api/logs/keep?days=N           delete the logs in the shared folder after so many days; 0: never
  *   POST /api/logs/save                  copy the logs to a USB stick; the answer's "said" says where
@@ -152,7 +153,11 @@ static void handle(int s)
     pl_free(pic);
   }
   else if (!post) { status = 404; result(&out, "Unknown address."); }
-  else if (st_eq(path, "/api/refresh")) result(&out, store_start_refresh(!query(q, "auto", arg, sizeof arg)) ? "Another job is running." : 0);
+  else if (st_eq(path, "/api/refresh")) {
+    int bad = store_start_refresh(!query(q, "auto", arg, sizeof arg));
+    if (!bad) auto_look();
+    result(&out, bad ? "Another job is running." : 0);
+  }
   else if (st_eq(path, "/api/cache/clear")) result(&out, store_cache_clear());
   else if (st_eq(path, "/api/discover")) result(&out, discover_look(query(q, "again", arg, sizeof arg) && st_eq(arg, "1")));
   else if (st_eq(path, "/api/repo/add")) {
@@ -214,6 +219,9 @@ static void handle(int s)
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else if (!query(q, "what", arg, sizeof arg)) result(&out, "Which question?");
     else result(&out, ask_set(arg, v != 0));
+  } else if (st_eq(path, "/api/auto-add")) {
+    if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
+    else result(&out, auto_set(v != 0));
   } else if (st_eq(path, "/api/details")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, store_details(v != 0));

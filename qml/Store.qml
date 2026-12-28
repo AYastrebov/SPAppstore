@@ -92,6 +92,8 @@ Rectangle {
     // repositories that others have published, or null with a service that does not look for them
     property var discover: (st && st.discover) ? st.discover : null
 
+    property bool canAuto: !!(st && st.autoAdd !== undefined && st.discover)       // an older service does not add any by itself
+    property bool autoAdd: canAuto && st.autoAdd === true         // what Discover finds goes into the list by itself
     property bool addAsk: !st || st.addAsk !== false              // Discover asks before it adds one
     property bool details: !!(st && st.details)                   // a card can be opened, to see all there is to know of the app
     property bool installAsk: !st || st.installAsk !== false      // so does the Apps tab before it installs one
@@ -289,11 +291,14 @@ Rectangle {
         for (var i = 0; i < list.length && out.length < 60; i++) {
             var a = list[i].app, inst = installedItem(a.id)
             if (a.state !== "update" || a.supported === false || a.madeFor === false || !inst || queuedAs(a) || hasToChoose(list[i])) continue
-            if (inst.repo.indexOf("https://") === 0 && sourceOf(inst) !== a.repo) continue
+            if (strange(inst, a.repo)) continue
             out.push(a)
         }
         return out
     }
+    // is it another repository than the installed app came from. One from a USB stick came from none: any that the user
+    // has added will do, but not one that was added by itself
+    function strange(inst, repo) { return sourceOf(inst) !== repo && (inst.repo.indexOf("https://") === 0 || (!!repos[repo] && repos[repo].auto === true)) }
     function namesOf(list, most) {
         var names = []
         for (var i = 0; i < list.length && i < most; i++) names.push(list[i].name)
@@ -328,7 +333,7 @@ Rectangle {
     function install(app) {
         var conflict = app.state === "conflict", foreign = app.madeFor === false, source = repoText(repos[app.repo])
         var inst = conflict ? null : installedItem(app.id)
-        var moves = !!inst && inst.repo.indexOf("https://") === 0 && sourceOf(inst) !== app.repo        // it came from another repository
+        var moves = !!inst && strange(inst, app.repo)        // it came from another repository
         var path = "/api/install?repo=" + app.repo + "&id=" + app.id + (conflict ? "&replace=1" : "")
         var working = (app.state === "update" ? "Updating " : "Installing ") + app.name
         if (canQueue && !conflict) { path = "/api/queue?apps=" + app.repo + ":" + app.id; working = "" }      // shown on the app itself, and more can be tapped meanwhile

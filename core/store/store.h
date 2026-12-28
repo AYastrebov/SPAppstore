@@ -9,7 +9,7 @@
 #define ST_SVC_EXE "SPAppstoreService.exe"   /* this program's name in the app folder */
 #define ST_PORT 47110              /* loopback only: the QML view talks to the service here */
 #define ST_STORE_ID 0x000000C1u    /* the Store's own PackageID (see app.conf) */
-#define ST_MAX_REPOS 16
+#define ST_MAX_REPOS 64
 #define ST_MAX_APPS 256
 #define ST_MAX_INSTALLED 128
 #define ST_MAX_OLD 160             /* older versions, of all apps together */
@@ -79,6 +79,7 @@ typedef struct {
   u32 ihu_can;                        /* the same from the hardware alone; the user's choice counts only where this leaves two open */
   int ihu_any;                        /* the user lets apps for other versions in */
   int unasked[ASKS];                  /* what is done without the question first (asks.c) */
+  int auto_add;                       /* what Discover finds goes into the list by itself (autoadd.c) */
   int details;                        /* the state also says what only few want to know of each app (asks.c) */
   u32 log_days;                       /* after how many days old logs are deleted (logs.c); 0 = never */
   char board[48];                     /* the board revision the unit reports, for people to read */
@@ -162,6 +163,8 @@ const char *usb_install(u32 look, u32 k, int replace);           /* file k of th
 u8 *usb_icon(u32 look, u32 k, u32 *n);
 
 /* ---- repositories others have published (discover.c) -------------------------- */
+const char *auto_set(int on);                         /* adds what is found to the list by itself, or not (autoadd.c); 0, or why not */
+void auto_look(void);                                 /* the screen reads the repositories: looks for new ones too, if that is on */
 const char *discover_look(int again);                 /* searches in the background; again: also if that was a short while ago. 0, or why not */
 
 /* ---- going back to the version before (previous.c) -------------------------- */

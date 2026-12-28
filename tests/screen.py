@@ -50,6 +50,8 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["ask-install" if "what=install" in self.path else "ask"] = self.path.endswith("1")
         if self.path.startswith("/api/background"):
             svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
+        if self.path.startswith("/api/auto-add"):
+            svc["auto-add"] = self.path.endswith("1")
         if self.path.startswith("/api/details"):
             svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/logs/keep?days="):
@@ -103,7 +105,7 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -387,6 +389,26 @@ def main():
         check("the page has every way to get apps, and the list below them", max(p.y() for _, p in xs[:3]) < xs[3][1].y() < xs[4][1].y() == xs[5][1].y() == xs[6][1].y() and
               all(0 < p.x() < 768 for _, p in xs), xs)
         picture("repos-new")
+        both = "Add repositories automatically"
+        def switches(item):
+            return ([item] if item.property("label") == both else []) + [x for c in item.childItems() if c.isVisible() for x in switches(c)]
+        auto = lambda: [i.property("on") for i in switches(plane)]
+        check("repositories are not added automatically unless the user wants it", auto() == [False], auto())
+        check("the switch for that is on the card, under Discover", xs[0][1].y() + 40 < button(both)[1].y() < xs[1][1].y() - 40 and button(both)[1].x() < 748, (xs[0], button(both), xs[1]))
+        tap(both)
+        wait(0.6)
+        check("a tap switches it on", "/api/auto-add?on=1" in svc["posts"] and auto() == [True], (svc["posts"][-3:], auto()))
+        picture("repos-auto")
+        tap_item("settingsIcon")
+        wait(0.3)
+        check("the settings have the same switch", auto() == [True, True] and any("One you remove stays away" in t for t in texts(plane)), auto())
+        picture("settings-auto")
+        i = switches(named("settingsPage"))[0]
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint())
+        wait(0.6)
+        check("which switches it off again", svc["posts"][-1] == "/api/auto-add?on=0" and auto() == [False, False], (svc["posts"][-3:], auto()))
+        tap("Close")
+        svc["posts"][:] = [p for p in svc["posts"] if "auto-add" not in p]
         check("nothing is searched before Discover is opened", not [p for p in svc["posts"] if "discover" in p], svc["posts"])
         svc["finds"] = dict(quiet, looking=True)
         tap("Discover")
@@ -1163,7 +1185,7 @@ def main():
         tap("Apps")
         wait(2)
         confirm = [c for c in store.childItems() if c.property("doing") is not None][0]
-        mid = QPoint(300, 600)
+        mid = QPoint(300, 720)                              # on the list of every tab
         seen = [swipe(mid, (-250, 10)), swipe(mid, (-250, -10)), swipe(mid, (-250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0))]
         check("swiping left and right goes through the tabs and stops at the ends", seen == ["installed", "repos", "repos", "installed", "apps", "apps"], seen)
         lists = [c for c in plane.findChildren(QQuickItem) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None]
@@ -1504,7 +1526,7 @@ def main():
         svc["can"] = "3.1, 3.2"
         wait(2)
         tap_item("settingsIcon")
-        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Update in the background", "Override IHU checks", "Ask before adding repositories")]
+        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Update in the background", "Override IHU checks", "Add repositories automatically")]
         check("home screen: the settings fit, with every line there can be", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
               named("settingsPage") and [x for x in texts(plane) if x == "Settings"], ys)
         picture("small-settings")

@@ -85,6 +85,15 @@ Rectangle {
                     on: settings.s.ihuAny === true; active: store.online
                     onClicked: store.act("/api/ihu-any?on=" + (on ? "0" : "1"))
                 }
+                SettingRow {                          // the same switch is on the Repositories tab
+                    u: settings.u
+                    width: parent.width
+                    visible: store.canAuto
+                    title: "Add repositories automatically"
+                    about: "Everything Discover finds is added. One you remove stays away."
+                    on: store.autoAdd; active: store.online
+                    onClicked: store.act("/api/auto-add?on=" + (on ? "0" : "1"))
+                }
                 SettingRow {
                     u: settings.u
                     width: parent.width
