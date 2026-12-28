@@ -201,11 +201,14 @@ def guards(x):
     # ---- crashes
     api("/api/autostart?id=0x91", post=True)
     publish(A, 300, RUNS)
+    Handler.hold.set()                                      # else it is over in a fifth of a second, which can be missed
     start()
-    until(lambda s: s["background"]["step"].startswith("Updating"))
+    s = until(lambda s: s["background"]["step"].startswith("Updating"))
+    check("an update is going on", s["background"]["step"] == "Updating Runs" and s["job"]["running"], s["background"])
     svc[0].kill(); svc[0].wait()
     if not UNIT:
         stop_services()
+    Handler.hold.clear()
     there = os.path.exists(step)
     b = start()
     check("a service that ends in the middle of an update switches it off at the next start", there and b["state"] == "off" and "Updating Runs" in b["off"], (there, b))

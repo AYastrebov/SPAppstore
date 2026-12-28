@@ -81,6 +81,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     asked = []                                          # every path that was asked for
     log = []                                            # and of those: (number of the connection, host, path, status)
     conns = 0
+    hold = threading.Event()                            # while it is set, packages do not come: an update stays where it is
 
     def setup(self):
         Handler.conns += 1
@@ -96,6 +97,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         Handler.asked.append(self.path)
+        while Handler.hold.is_set() and self.path.endswith(".zip"):
+            time.sleep(0.02)
         status = os.path.join(self.directory, "api", "status")       # the search, out of order: "429 120" = with Retry-After
         if "/flaky/" in self.path or (self.path.startswith("/api/search") and os.path.isfile(status)):
             code, *after = open(status).read().split() if "/flaky/" not in self.path else ["500"]
