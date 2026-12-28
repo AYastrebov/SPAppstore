@@ -46,7 +46,7 @@ public:
   const QMetaObject *metaObject() const override { return qobject_meta_import; }   /* no signals or slots of its own */
   void start() { ihu_log(L"[permit] waiting for the service, timer %d", startTimer(PERMIT_BEAT_MS, Qt::CoarseTimer)); }
 protected:
-  void timerEvent(QTimerEvent *) override { g_permit.tick(GetTickCount()); }
+  void timerEvent(QTimerEvent *) override { g_permit.tick(GetTickCount(), !g_shown); }
 };
 
 bool permit_start()

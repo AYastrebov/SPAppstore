@@ -1,4 +1,4 @@
-"""Updates without anybody opening the Store: the recovery stick, and Homebrew itself. See part_background.py."""
+"""Updates without anybody opening the Store: the recovery stick, Homebrew itself, and its screen that is open or runs unseen. See part_background.py."""
 import part_background
 
 

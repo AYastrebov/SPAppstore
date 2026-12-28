@@ -28,6 +28,7 @@
 #define SETTLE_MS (g_st.quick ? 2000u : 60000u)       /* this long nothing is done but to be there */
 #define RETRY_MS (g_st.quick ? 1500u : 60000u)        /* the car's connection takes 80 to 330 s to be there */
 #define TRIES 30
+#define CLOSED_S (g_st.quick ? 3u : 30u)              /* nobody has seen the screen for this long: it is not in use */
 #define REPLACE_MS (g_st.quick ? 0u : 240000u)        /* Homebrew is not replaced sooner after the start of the unit */
 #define TRY_MAX (30u * 1024u * 1024u)                 /* the largest app that the test downloads */
 
@@ -219,13 +220,13 @@ int background_first(void)
     kind[i] = 0;
     for (p += i; *p && *p <= ' '; p++) {}
     st_copy(text, sizeof text, p);
-    if (st_eq(kind, "homebrew") && now >= up && !(g_st.unit_started && now < BOOT_MS && code == ST_VERSION_CODE)) {
-      if (code != ST_VERSION_CODE) unmark();          /* another version has taken over, as it was to */
-      else { g_bg.left = 1; g_bg.marked = 1; }        /* or is about to */
+    if (st_eq(kind, "homebrew") && code && code != ST_VERSION_CODE) unmark();   /* this version has taken over, as it was to, maybe only at the next start */
+    else if (st_eq(kind, "homebrew") && now >= up && !(g_st.unit_started && now < BOOT_MS)) {
+      g_bg.left = 1; g_bg.marked = 1;                 /* or is about to */
     } else crashed(kind, text);
   }
   pl_free(t);
-  if (g_bg.state >= SECOND && now < BOOT_MS && !g_bg.marked && mark("start", "Starting with the car")) switch_off("The unit's storage does not take the safety mark, without which nothing is done in the background.");
+  if (g_bg.state >= SECOND && (now < BOOT_MS || (g_bg.state == ON && g_st.unit_started)) && !g_bg.marked && mark("start", "Starting with the car")) switch_off("The unit's storage does not take the safety mark, without which nothing is done in the background.");
   return 0;
 }
 
@@ -313,6 +314,22 @@ static void done(const char *text, int test)
 }
 
 static void rest(u32 ms) { u32 t = pl_ticks(); while (pl_ticks() - t < ms && !g_bg.stop && !g_st.quit) pl_sleep(200); }
+
+/* until nobody has seen the Store's screen for a while; 0: so it is. The unit keeps the screen's program running unseen,
+ * which does not count. Gives up after half an hour */
+static int wait_closed(const char *what)
+{
+  u32 i, closed = 0;
+  for (i = 0; i < 1800 && closed < CLOSED_S; i++) {
+    if (g_bg.stop || g_st.quit) return -1;
+    if (!permit_shown()) closed++;
+    else { if (!i || closed) pl_log("background: Homebrew is open, %s waits", what); closed = 0; }
+    pl_sleep(g_st.quick ? 100 : 1000);
+  }
+  if (closed >= CLOSED_S) return 0;
+  pl_log("background: Homebrew was open all the time: %s waits for the next start", what);
+  return -1;
+}
 
 static void wait_job(void) { while (job_waits() && !g_st.quit) pl_sleep(200); }
 
@@ -456,10 +473,18 @@ static void test_second(void)
   static const char *const STEP[] = { "Reading the repositories, without the screen", "Downloading and checking an app, without the screen", "Running for another minute" };
   char err[256], num[12];
   const char *why;
+  int i;
   record("done ", "the unit started Homebrew's service");
-  if (get_online(STEP[0], 1)) return;                 /* the next start tries again: nothing went wrong but the connection */
-  if (begin(STEP[1], 1)) return;
-  why = rehearse(err, sizeof err);
+  for (i = 0; ; i++) {
+    if (i == 5 || wait_closed("the test")) { if (!g_bg.stop && !g_st.quit) record("note ", "Homebrew was open all the time"); return; }
+    record("note ", permit_screen() ? "Homebrew is closed; the unit keeps its screen running unseen" : "Homebrew is closed, and its screen is not running");
+    if (get_online(STEP[0], 1)) return;               /* the next start tries again: nothing went wrong but the connection */
+    if (begin(STEP[1], 1)) return;
+    why = rehearse(err, sizeof err);
+    if (why || !permit_shown()) break;
+    unmark();
+    record("note ", "Homebrew was opened meanwhile, so that does not count");
+  }
   if (why) {
     char note[300];
     unmark();
@@ -572,16 +597,15 @@ static u32 collect(char *list, u32 cap, char *ids, u32 idcap)
 static void update_self(void)
 {
   char text[160], version[24];
-  u32 code = 0, i;
+  u32 code = 0;
   pl_lock();
   if (g_st.update.id && g_st.update.version_code > ST_VERSION_CODE && ihu_made_for(&g_st.update)) code = g_st.update.version_code;
   st_copy(version, sizeof version, g_st.update.version);
   pl_unlock();
   if (!code || tried(ST_STORE_ID, code, 0)) return;
-  for (i = 0; i < 1800 && (pl_uptime() < REPLACE_MS || permit_screen()); i++) { if (g_bg.stop || g_st.quit) return; pl_sleep(1000); }
-  if (permit_screen()) { pl_log("background: Homebrew is open, its own update waits"); return; }
-  if (unwanted()) return;
+  while (pl_uptime() < REPLACE_MS) { if (g_bg.stop || g_st.quit) return; pl_sleep(1000); }
   wait_job();
+  if (wait_closed("its own update") || unwanted()) return;
   tried(ST_STORE_ID, code, 1);
   st_fmt(text, sizeof text, "Updating Homebrew to %s", version);
   if (mark("homebrew", text)) return;
@@ -678,7 +702,7 @@ void background_load(void)
   } else if (g_bg.state == ON && !recorded()) switch_off("The record of the test run is not complete. Run the test again.");
   else if (g_bg.state == SECOND && !g_st.unit_started && pl_uptime() < g_bg.up)
     SAY(note, "The unit was restarted, but did not start Homebrew's service by itself.");
-  if (g_bg.state == ON && with_unit) g_bg.due = 1;
+  if (g_bg.state == ON && (with_unit || g_st.unit_started)) g_bg.due = 1;       /* the unit starts its services anew at times, long after itself */
   if (g_bg.state == SECOND && with_unit && g_st.unit_started) g_bg.due = 1;
   if (g_bg.state) pl_log("background: %s%s", STATES[g_bg.state], g_bg.due ? ", to be run at this start" : "");
 }

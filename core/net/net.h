@@ -4,8 +4,10 @@
 
 /* ---- the network permit, asked of the view (permit.c) --------------------- */
 void permit_enable(int on);
+void permit_map(const char *name);                    /* test: another block, as tests that run side by side share the usual one */
 void permit_alone(int on);                            /* no waiting for a screen: nobody has opened the Store */
-int permit_screen(void);                              /* is the Store's screen there */
+int permit_screen(void);                              /* is the Store's screen there, maybe unseen: the unit keeps it running */
+int permit_shown(void);                               /* and can it be seen */
 int permit_acquire(const char *host, char *why, u32 whycap);   /* 0: connect now */
 void permit_release(void);
 int permit_held(const char *host);                    /* what was opened to that host can still be used */

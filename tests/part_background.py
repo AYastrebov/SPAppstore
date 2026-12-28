@@ -1,8 +1,34 @@
 """Updates without anybody opening the Store: the test run, the updates, and everything that switches them off."""
 import ctypes
+import mmap
+import struct
+import threading
 from harness import *
 
 A, B, C, D = 0x91, 0x92, 0x93, 0x94
+
+
+class View(threading.Thread):
+    """the screen's side of core/net/permit.h: grants all, and says whether it can be seen"""
+    def __init__(self, name):
+        threading.Thread.__init__(self, daemon=True)
+        self.name, self.hidden, self.asked = name, 0, 0
+        self.block = mmap.mmap(-1, 436, tagname=name)
+        self.start()
+
+    def put(self, at, value):
+        self.block[at:at + 4] = struct.pack("<I", value & 0xFFFFFFFF)
+
+    def run(self):
+        while True:
+            self.put(432, self.hidden)
+            self.put(0, ctypes.windll.kernel32.GetTickCount() or 1)
+            want = self.block[4:8]
+            if want != self.block[264:268]:
+                self.asked += 1
+                self.put(268, 1)
+                self.block[264:268] = want
+            time.sleep(0.05)
 
 
 def run(certs, part="background"):
@@ -146,6 +172,11 @@ def run(certs, part="background"):
         time.sleep(1)
         s = until(lambda s: not s["background"]["running"] and s["background"]["step"] == "" and "0 app(s) to update" in log())
         check("what failed is not tried again", s["queue"] == [] and s["background"]["state"] == "on", (s["queue"], s["background"]))
+        if not UNIT:                                        # there, a service without --boot is one that the Store started
+            publish(A, 250, RUNS)
+            start(False)
+            s = until(lambda s: version(s, A) != "2.0" and not s["background"]["running"])
+            check("a service that the unit starts long after itself updates too", s["background"]["state"] == "on" and [a["versionCode"] for a in s["installed"] if int(a["id"], 16) == A] == [250] and not os.path.exists(step), (s["background"], s["installed"]))
 
         # ---- waking up
         publish(C, 200, RUNS)
@@ -251,6 +282,33 @@ def stick(x):
     check("a stick that is in when the car is started: no update", s["background"]["state"] == "off" and s["queue"] == [] and not boots(), s["background"])
     shutil.rmtree(os.path.join(root, "UH2"))
     api("/api/background/seen", post=True)
+
+    # ---- the mark that Homebrew's own update leaves
+    ready()
+    keep = os.path.join(root, "HDD3", "homebrew", "Store", "keep")
+    text = "251000 %d homebrew\nUpdating Homebrew"
+    stop()
+    os.makedirs(keep, exist_ok=True)
+    for f in (step, os.path.join(keep, "background-step")):
+        open(f, "w").write(text % (store_version() - 1))
+    open(os.path.join(keep, "kept-setting"), "w").write("x")
+    start(False)
+    time.sleep(1)
+    check("the settings that were kept come back after an update, but not the mark", os.path.exists(os.path.join(data, "kept-setting")) and not (os.path.exists(step) and "homebrew" in open(step).read()))
+    until(lambda s: not s["background"]["running"] and not os.path.exists(step))
+    b = start()
+    check("so the next start of the car does not take the update for a crash", b["state"] == "on" and b["off"] == "" and boots(), b)
+    until(lambda s: not s["background"]["running"] and not os.path.exists(step))
+    stop()
+    open(step, "w").write(text % (store_version() - 1))
+    b = start()
+    check("nor when the new version starts with the car for the first time", b["state"] == "on" and b["off"] == "", b)
+    until(lambda s: not s["background"]["running"] and not os.path.exists(step))
+    stop()
+    open(step, "w").write(text % store_version())
+    b = start()
+    check("but it is one if the old version is still there", b["state"] == "off" and "Updating Homebrew" in b["off"], b)
+    api("/api/background/seen", post=True)
     if UNIT:
         return
 
@@ -267,10 +325,30 @@ def stick(x):
     start()
     s = until(lambda s: "Homebrew was not updated" in log() and not s["background"]["running"])
     check("a Homebrew whose service is not for the unit's processor is refused", "SPAppstoreService.exe" in s["job"]["error"] and s["background"]["state"] == "on" and not os.path.exists(step), s["job"])
+    # ---- the screen: open, or kept running by the unit where nobody sees it
+    view = View("SPAppstorePermit-%d" % os.getpid())
+    seen = ("--permit-map", view.name)
+    api("/api/background?on=0", post=True)
+    enable()
+    start(True, *seen)
+    until(lambda s: "Homebrew is open, the test waits" in log())
+    time.sleep(3)
+    s = api("/api/state")
+    check("the second part of the test waits while Homebrew is open", s["background"]["state"] == "second" and "without the screen" not in open(record).read(), (s["background"], open(record).read()))
+    view.hidden = 1
+    s = until(bg(state="on", running=False))
+    check("and goes on when it is closed, also if the unit keeps its screen running", s["background"]["state"] == "on" and "running unseen" in open(record).read() and view.asked > 0, open(record).read())
     # the PC's service cannot pass that check: it is one for the PC. So this one is let through
     stop()
-    os.remove(os.path.join(data, "background-tried"))
-    start(True, "--any-cpu")
+    if os.path.exists(os.path.join(data, "background-tried")):
+        os.remove(os.path.join(data, "background-tried"))
+    view.hidden = 0
+    start(True, "--any-cpu", *seen)
+    until(lambda s: "Homebrew is open, its own update waits" in log())
+    time.sleep(3)
+    s = api("/api/state")
+    check("Homebrew is not updated while it is open", not s["version"].endswith("-next") and s["background"]["state"] == "on", (s["version"], s["background"]))
+    view.hidden = 1
     s = until(lambda s: s["version"].endswith("-next"), 60)
     check("Homebrew updates itself, last of all", s["version"].endswith("-next"), (s["version"], s["job"], s["background"]))
     s = until(lambda s: boots(), 20)

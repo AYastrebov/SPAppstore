@@ -78,6 +78,8 @@ static void describe(QIVIBuiltInSystemUI *ui, bool collapsed)
 
 /* ---- the handshake --------------------------------------------------------------- */
 
+bool g_shown;
+
 class StoreShell : public QObject {
 public:
   QQuickView *const view;
@@ -199,7 +201,7 @@ private:
   void render(bool on)
   {
     if (on == allowed || (on && !loaded)) return;
-    allowed = on;
+    allowed = g_shown = on;
     ihu_log(on ? L"[store] window shown" : L"[store] window hidden");
     if (!on) { view->window()->hide(); return; }
     view->window()->show();
