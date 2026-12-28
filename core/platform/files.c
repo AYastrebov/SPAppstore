@@ -204,15 +204,19 @@ int pl_copy(const char *from, const char *to)
   return rc;
 }
 
-int pl_free_mb(const char *path)
+static u32 megabytes(DWORD lo, DWORD hi) { return hi >= 0x400 ? 0x7FFFFFFFu : (u32)((hi << 12) | (lo >> 20)); }
+
+int pl_space_mb(const char *path, u32 *size)
 {
   wchar_t w[MAX_PATH * 2];
   struct { DWORD lo, hi; } avail = { 0, 0 }, total = { 0, 0 }, fre = { 0, 0 };
   if (!wpath(path, w, MAX_PATH * 2)) return -1;
   if (!GetDiskFreeSpaceExW(w, (void *)&avail, (void *)&total, (void *)&fre)) return -1;
-  if (avail.hi >= 0x400) return 0x7FFFFFFF;
-  return (int)((avail.hi << 12) | (avail.lo >> 20));
+  if (size) *size = megabytes(total.lo, total.hi);
+  return (int)megabytes(avail.lo, avail.hi);
 }
+
+int pl_free_mb(const char *path) { return pl_space_mb(path, 0); }
 
 void *pl_read_all(const char *path, u32 *size, u32 max)
 {

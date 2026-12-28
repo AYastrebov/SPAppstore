@@ -65,7 +65,7 @@ typedef struct {
   int live;                   /* the unit took the app over at once: no restart needed */
 } st_job;
 
-enum { ASK_ADD, ASK_INSTALL, ASKS };
+enum { ASK_ADD, ASK_INSTALL, ASK_UNINSTALL, ASKS };
 
 typedef struct {
   char app_dir[200], data_dir[200];   /* the Store's own folders */
@@ -93,6 +93,7 @@ typedef struct {
   char channel[64];                   /* the beta updates come from (channel.c); "" = the full releases */
   char channels[2048];                /* the betas there are, one to a line */
   int update_pending;                 /* an update is in place except for files that are in use */
+  int updated;                        /* this start is the first one of a newer version */
   int update_finish;                  /* it went in the old way: the unit is asked to take it over (selfupdate.c) */
   int unit_started;                   /* the unit started this service, and can close it */
   int quit, relaunch;                 /* end the API loop; then start the service again */
@@ -125,6 +126,11 @@ int store_start_selfupdate(u32 version);   /* download the newer Store, or the o
 st_inst *store_installed(u32 id);     /* the record of an app the Store installed, or 0 */
 st_inst *store_conflict(const st_app *a, const char *repo_url);     /* the installed app that has its ID and is another one, or 0 */
 void store_state_json(st_buf *b);
+void telemetry_url(const char *url);                  /* tests: where the report goes, or "preview" */
+void telemetry_wanted(void);                          /* the next refresh is the screen's: after it the report may go out (telemetry.c) */
+const char *telemetry_look(void);                     /* puts the report together, to be shown; 0, or why not */
+const char *telemetry_again(void);                    /* the user shares it again, with another version than before; 0, or why not */
+const char *telemetry_set(int on);                    /* the user agrees to it, or not; 0, or why not */
 void logs_tick(void);                                 /* deletes the old ones when a new day begins */
 const char *logs_keep(u32 days);                      /* 0, or why not */
 int store_save_logs(char *said, u32 cap);             /* to a USB stick (logs.c); 0: saved, and "said" says where */
@@ -161,6 +167,12 @@ u8 *icon_bytes(u32 repo, u32 id, u32 *n);
 const char *usb_look(int how, u32 look, u32 k);       /* reads the folder shown, or goes to another, in the background; these two: 0, or why not */
 const char *usb_install(u32 look, u32 k, int replace);           /* file k of the list with this number */
 u8 *usb_icon(u32 look, u32 k, u32 *n);
+
+/* ---- the unit's notifications (notify.c) -------------------------------------- */
+const char *notify_set(const char *what, int on);     /* "all", "updating", "ready", "apps" or "repos"; 0, or why not */
+const char *notify_duration(u32 step);                /* how long one stays: 0 (short) to 3 (extra long). Shows one, to try it */
+void notify_settle(void);                             /* before this service or the unit is ended: that is no crash */
+int notify_search(void);                              /* lets Discover search if it has not done so today and that is wanted; 1: it does */
 
 /* ---- repositories others have published (discover.c) -------------------------- */
 const char *auto_set(int on);                         /* adds what is found to the list by itself, or not (autoadd.c); 0, or why not */

@@ -173,8 +173,10 @@ int main(int argc, char **argv)
     else if (st_eq(argv[i], "--installer")) installer = 1;
     else if (st_eq(argv[i], "--by-store")) g_unit_started = 0;  /* given to a service that the Store starts itself */
     else if (st_eq(argv[i], "--permit")) g_permit = 1;          /* test: ask a view for the network, as on the unit */
+    else if (st_eq(argv[i], "--permit-map") && i + 1 < argc) { g_permit = 1; permit_map(argv[++i]); }
     else if (st_eq(argv[i], "--cpu") && i + 1 < argc) cpu = argv[++i];      /* test: only looks at the programs in <root>\\app, for this IHU */
     else if (st_eq(argv[i], "--any-cpu")) g_any_cpu = 1;        /* test: the PC's own service is no program for the unit */
+    else if (st_eq(argv[i], "--telemetry") && i + 1 < argc) telemetry_url(argv[++i]);      /* test: where the report goes */
     else if (st_eq(argv[i], "--quick")) g_quick = 1;            /* test: see background.c */
     else if (st_eq(argv[i], "--slow")) g_slow = 1;              /* preview: slow enough to watch the progress */
   }

@@ -13,11 +13,16 @@ static permit_block *g_block;
 static int g_on, g_alone;
 static char g_held[256];
 static u32 g_epoch;                         /* the view that holds it */
+static wchar_t g_map[40] = PERMIT_MAP;
+
+#ifndef ST_IHU
+void permit_map(const char *name) { u32 i; for (i = 0; name[i] && i < 39; i++) g_map[i] = (u8)name[i]; g_map[i] = 0; }
+#endif
 
 void permit_enable(int on)
 {
   g_on = on;
-  if (on && !g_block) g_block = pl_shared(PERMIT_MAP, sizeof(permit_block));
+  if (on && !g_block) g_block = pl_shared(g_map, sizeof(permit_block));
   if (on && !g_block) pl_log("permit: no shared memory with the screen");
 }
 
@@ -29,6 +34,7 @@ static int view_alive(void)
 
 void permit_alone(int on) { g_alone = on; }
 int permit_screen(void) { return g_on && g_block && view_alive(); }
+int permit_shown(void) { return permit_screen() && !PERMIT_LOAD(g_block->hidden); }
 
 static u32 ask(const char *host)
 {

@@ -104,7 +104,7 @@ class Process:
         self.at, self.free, self.given, self.fresh, self.peak, self.now_used = HEAP + 16, {}, {}, [], 0, 0
         self.stacks, self.slots, self.mapped, self.threads, self.stack_peak = [], 0, set(), [], {}
         self.handles, self.over, self.sock_error, self.statics = {}, False, 0, {}
-        self.qt = {"links": {}, "timers": {}, "props": {}, "told": [], "sources": [], "order": [], "tile": None}
+        self.qt = {"links": {}, "timers": {}, "props": {}, "told": [], "sources": [], "order": [], "tile": None, "notices": []}
         at = self.base + imports
         while self.u32(at + 12):
             ilt, iat, k = self.base + (self.u32(at) or self.u32(at + 16)), self.base + self.u32(at + 16), 0
@@ -746,6 +746,12 @@ def ivi_tile(p, t):
     p.qt["tile"] = p.wstr(p.u32(p.arg(1))), p.wstr(p.u32(p.arg(3)))
 
 
+def ivi_notice(p, t):
+    m, q = p.arg(1), lambda i: p.wstr(p.u32(m + i))
+    w = p.uc.mem_read(m, 68)
+    p.qt["notices"].append({"id": w[0], "numbers": (w[1],) + struct.unpack_from("<5i", w, 4) + (w[48],) + struct.unpack_from("<2i", w, 52) + (w[60],), "title": q(36), "text": q(40), "picture": q(64), "rest": q(24) + q(28) + q(32) + q(44)})
+
+
 def ivi_told(p, t):
     n = p.names[(p.uc.reg_read(PC) - STUBS) // 4]
     p.qt["told"].append("%s %d" % (n[1:n.index("@")], p.arg(1)))
@@ -768,7 +774,37 @@ def yes(p, t):
     return 1
 
 
+def fill(*at):
+    """a function of the unit that writes these numbers into the structure it is given"""
+    def f(p, t):
+        for offset, v in at:
+            p.w32(p.arg(0) + offset, v)
+        return 1
+    return f
+
+
+CAR = ["VehicleType", "Engine", "PropulsionType", "Gearbox", "IHULevel", "RadioAmpAndSpeakerSystem", "SteeringWheelPosition", "CombinedInstrument", "HeadUpDisplay", "TelematicModule"]
+
+
+def car_setting(p, t):
+    n = p.names[(p.uc.reg_read(PC) - STUBS) // 4]
+    return 0x5500 + 21 + CAR.index(n[4:n.index("@")])               # only the low byte is the value
+
+
+def car_vin(p, t):
+    p.vin = p.alloc(32)
+    p.uc.mem_write(p.vin, b"YV1ZZTESTKT123456")
+    return p.vin
+
+
+def car_vin_gone(p, t):
+    p.unit.say(p, "the VIN was wiped" if bytes(p.uc.mem_read(p.vin, 17)) == bytes(17) else "THE VIN IS STILL THERE")
+    return p.arg(0)
+
+
 CALLS = {
+    "GetSystemInfo": fill((20, 4), (32, 0x0002000F)), "GlobalMemoryStatus": fill((8, 1024 << 20), (12, 500 << 20)), "GetVersionExW": fill((4, 7), (8, 0), (12, 2864)),
+    "IsProcessorFeaturePresent": lambda p, t: p.arg(0) in (0x80000001, 0x8000001B),
     "LocalAlloc": lambda p, t: p.alloc(p.arg(1), b"\0" if p.arg(0) & 0x40 else b"\xCD"), "LocalFree": lambda p, t: p.give_back(p.arg(0)), "GetTickCount": lambda p, t: p.unit.ticks(),
     "GetLastError": lambda p, t: t.error, "OutputDebugStringW": lambda p, t: p.unit.say(p, p.wstr(p.arg(0)).rstrip()), "GetModuleFileNameW": module_name, "Sleep": lambda p, t: Wait(lambda: None, p.arg(0)),
     "CreateFileW": create_file, "ReadFile": read_file, "WriteFile": write_file, "GetFileSize": file_size, "SetFilePointer": lambda p, t: k32.SetFilePointer(p.arg(0), ctypes.c_long(p.arg(1)), None, p.arg(3)),
@@ -784,12 +820,13 @@ CALLS = {
     "FwpmEngineOpen0": lambda p, t: p.w32(p.arg(4), 77), "FwpmEngineClose0": nothing, "FwpmSubLayerAdd0": nothing, "FwpmFilterAdd0": nothing,
     "??0NString@@QAA@PB_W@Z": nstring, "??0QVariant@@QAA@H@Z": qt_variant}
 STARTS = [
+    ("?GetVINCurrent@", car_vin), ("??1APS_UserDataSetting@", car_vin_gone), *(("?Get%s@APS_" % n, car_setting) for n in CAR),
     ("?NotifyInstall@", lambda p, t: arbiter(p, t, "%d %s %s" % (p.arg(0), p.wstr(p.u32(p.arg(1))), p.wstr(p.u32(p.arg(1) + 8)) if p.u32(p.arg(1) + 8) else ""))),
     ("?RequestActivateQtApplication@", lambda p, t: arbiter(p, t, "3 %s -" % p.wstr(p.u32(p.arg(0))))), ("?GetInstance@", yes), ("??_FIPI_", this), ("?GetQexecId@", lambda p, t: 4),
     ("?SetOnEventCallback@", set_callback), ("?SetOffEventCallback@", yes), ("?RequestStreamConnection@", stream_connection), ("?RequestStreamControl@", stream_control),
     ("??0QCoreApplication", app_object), ("??0QGuiApplication", app_object), ("?exec@", qt_exec), ("?fromWCharArray@", qt_string), ("?fromLocalFile@", qt_copy), ("?setSource@", qt_source), ("?rootObject@", qt_root),
     ("?setProperty@", qt_property), ("?connect@", qt_connect), ("?startTimer@", qt_timer), ("?killTimer@", qt_no_timer), ("?show@QWindow", qt_window), ("?hide@QWindow", qt_window), ("?utf16@", lambda p, t: p.u32(p.arg(0))),
-    ("??0QIVI", lambda p, t: p.qt["order"].append("hmi") or p.arg(0)), ("?getWidgetAttribute@", ivi_place), ("?requestGetStartUp", ivi_start), ("?registerAppDescriptions@", ivi_tile), ("?report", ivi_told), ("?request", ivi_told),
+    ("??0QIVI", lambda p, t: p.qt["order"].append("hmi") or p.arg(0)), ("?getWidgetAttribute@", ivi_place), ("?requestGetStartUp", ivi_start), ("?registerAppDescriptions@", ivi_tile), ("?report", ivi_told), ("?requestNotificationMessage@", ivi_notice), ("?request", ivi_told),
     ("?qt_metacall@QObject", lambda p, t: p.arg(2)), ("?engine@", lambda p, t: 0x7000F000), ("?requestedFormat@", this), ("??0", this), ("??1", this), ("?resize@QWindow", nothing), ("?requestActivate@QWindow", nothing), ("?q", nothing), ("?set", nothing), ("?add", nothing), ("?event", nothing)]
 
 

@@ -143,7 +143,7 @@ Column {
     }
     Text {
         visible: store.notice !== ""
-        width: parent.width; wrapMode: Text.WordWrap; text: store.notice; color: M.danger; font.pixelSize: 24 * u
+        width: parent.width; wrapMode: Text.WordWrap; text: store.notice; color: store.notice === store.thanks ? M.text2 : M.danger; font.pixelSize: 24 * u
     }
     Text {
         visible: !store.online

@@ -26,9 +26,16 @@ QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 svc = {"looks": 0, "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
+
+
+TELLS = {"all": True, "updating": True, "ready": True, "apps": True, "repos": True, "duration": 2, "why": ""}
+REPORT = json.dumps({"format": 1, "homebrew": {"version": "1.4.7", "channel": "beta"}, "unit": {"ihu": "3.2", "ihu_from": "detected", "board_revision": 5, "board_structure": "0x00010000", "windows_ce": "7.0.2864"},
+                     "hardware": {"cpu": "ARM level 15 revision 1", "cores": 4, "cpu_features": "0x0C00001B", "gpu": "RGX", "ram_mb": 2048, "ram_free_mb": 900, "storage_gb": 29, "storage_free_gb": 12},
+                     "car": {"model_code": 4, "engine_code": 12, "propulsion_code": 1, "gearbox_code": 2, "ihu_level_code": 3, "amplifier_code": 2, "steering_code": 1, "driver_display_code": 2, "head_up_display_code": 1,
+                             "connectivity_code": 1, "year": 2019}}, separators=(",", ":"))
 
 
 class Service(http.server.BaseHTTPRequestHandler):
@@ -47,15 +54,26 @@ class Service(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/ihu-any"):
             svc["any"] = self.path.endswith("1")
         if self.path.startswith("/api/ask?"):
-            svc["ask-install" if "what=install" in self.path else "ask"] = self.path.endswith("1")
+            svc["ask-install" if "what=install" in self.path else "ask-uninstall" if "what=uninstall" in self.path else "ask"] = self.path.endswith("1")
         if self.path.startswith("/api/background"):
             svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
         if self.path.startswith("/api/auto-add"):
             svc["auto-add"] = self.path.endswith("1")
+        if self.path.startswith("/api/notify/duration?step="):
+            svc["notify"] = dict(svc.get("notify", TELLS), duration=int(self.path[-1]))
+        if self.path.startswith("/api/notify?what="):
+            what, on = re.fullmatch(r"/api/notify\?what=(\w+)&on=([01])", self.path).groups()
+            svc["notify"] = dict(svc.get("notify", TELLS), why="", **{what: on == "1"})
         if self.path.startswith("/api/details"):
             svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/logs/keep?days="):
             svc["log-days"] = int(self.path.split("=")[1])
+        if self.path.startswith("/api/telemetry?on="):
+            svc["telemetry"].update(asked=True, on=self.path.endswith("1"), state=svc.get("share-state", "sent") if self.path.endswith("1") else svc["telemetry"]["state"], before=svc["telemetry"]["before"] or self.path.endswith("1") and "share-state" not in svc)
+        if self.path == "/api/telemetry/again":
+            svc["telemetry"].update(again=False, state=svc.get("share-state", "sent"))
+        if self.path == "/api/telemetry/look":
+            svc["telemetry"]["report"] = REPORT
         if self.path == "/api/cache/clear":
             svc["cleared"] = True
         if self.path.startswith("/api/queue?") and "queue-kind" in svc:
@@ -64,7 +82,12 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["looks"] += 1
             svc.update(kind="refresh", until=time.time() + svc.get("long", 0.4))
         if self.path.startswith("/api/uninstall"):
-            svc.update(kind="uninstall", until=time.time() + 0.4, installed=False)
+            if "refuses" in svc:
+                self.answer({"ok": False, "error": svc["refuses"]})
+                return
+            svc.update(kind="uninstall", until=time.time() + svc.get("removal", 0.4))
+            if not svc.get("job-error"):
+                threading.Timer(svc.get("removal", 0.4), svc.update, kwargs={"installed": False}).start()
         if self.path.startswith("/api/discover"):
             svc.update(discover=svc.get("finds", svc["discover"]))
         if self.path.startswith("/api/repo/add"):
@@ -105,8 +128,8 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
-            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": ""},
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
             "storeId": "0x000000C1", "queue": svc.get("queue", []), "usb": {"stick": svc.get("plugged", False), "looking": False, "look": svc.get("look", 0), "more": 0, "dir": svc.get("dir", ""), "folders": svc.get("folders", []), "files": svc.get("files", [])}, "discover": svc["discover"],
@@ -164,7 +187,22 @@ def main():
                 todo += i.childItems()
         raise LookupError(label)
 
+    def reach(label):
+        """scrolls the settings to the line that has this"""
+        flick = named("settingsList")
+        todo = [flick] if flick else []
+        while todo:
+            i = todo.pop()
+            if i.property("label") == label and i.isVisible():
+                y = i.mapToItem(flick, QPointF(0, 0)).y()
+                if y < 8 or y + i.height() > flick.height() - 8:
+                    flick.setProperty("contentY", max(0, min(flick.property("contentHeight") - flick.height(), flick.property("contentY") + y - flick.height() / 2)))
+                    wait(0.2)
+                return
+            todo += i.childItems()
+
     def tap(label):
+        reach(label)
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, button(label)[1])
         wait(0.3)
 
@@ -403,6 +441,7 @@ def main():
         wait(0.3)
         check("the settings have the same switch", auto() == [True, True] and any("One you remove stays away" in t for t in texts(plane)), auto())
         picture("settings-auto")
+        reach(both)
         i = switches(named("settingsPage"))[0]
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint())
         wait(0.6)
@@ -678,7 +717,7 @@ def main():
         tap("Details of Radio")
         wait(0.6)
         t = texts(plane)
-        check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "Starts with the car", "J\u00fcrgen"} <= set(t), t)
+        check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "J\u00fcrgen"} <= set(t), t)
         picture("installed-details")
         svc.update(details=False, installed=[])
         wait(2)
@@ -1031,6 +1070,71 @@ def main():
         check("the switch for the IHU checks goes on and off", flip() is True and flip() is False, svc["posts"])
         flip()
         picture("override")
+
+        # ---- the unit's notifications
+        kinds = ["Show notifications", "Installs and updates", "Updates ready", "New apps", "New repositories"]
+        shown = lambda: [k for k in kinds if there(k)]
+        order = [t for t in texts(named("settingsPage")) if t in ("Updates", "Notifications", "Apps", "Repositories", "This car", "Storage")]
+        check("the settings are in groups", order == ["Updates", "Notifications", "Apps", "Repositories", "This car", "Storage"], order)
+        check("notifications have a switch for all, and one for each kind", shown() == kinds, shown())
+        reach("New apps")
+        picture("settings-notify")
+        for name, what in zip(kinds[1:], ("updating", "ready", "apps", "repos")):
+            tap(name)
+            wait(0.4)
+            tap(name)
+            wait(0.4)
+            check("the switch for " + name.lower() + " goes off and on", svc["posts"][-2:] == ["/api/notify?what=%s&on=%d" % (what, on) for on in (0, 1)], svc["posts"][-3:])
+        flick = named("settingsList")
+        flick.setProperty("contentY", 300)
+        wait(0.3)
+        bar = named("sliderTouch")
+        spot = lambda step: bar.mapToScene(QPointF(bar.width() * (0.06 + 0.88 * step / 3), bar.height() / 2)).toPoint()
+        line = bar.parentItem()
+        check("the slider for the duration is there, and stands where it was left", bar.isVisible() and line.property("now") == 2 and "Long" in texts(line), texts(line))
+        n = len(svc["posts"])
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, spot(2))
+        for step in (1.6, 2.4, 2.7, 3):
+            QTest.mouseMove(view, spot(step) + QPoint(0, 30))
+            wait(0.1)
+        check("it follows the finger, and says nothing to the service on the way", line.property("now") == 3 and "Extra long" in texts(line) and svc["posts"][n:] == [] and flick.property("contentY") == 300, (line.property("now"), svc["posts"][n:]))
+        picture("settings-slider")
+        QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, spot(3))
+        wait(1)
+        check("let go, the choice is kept", svc["posts"][n:] == ["/api/notify/duration?step=3"] and line.property("value") == 3 and line.property("now") == 3, (svc["posts"][n:], line.property("value")))
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spot(0))
+        wait(1)
+        check("a touch on a step goes there", svc["posts"][-1] == "/api/notify/duration?step=0" and line.property("now") == 0, svc["posts"][-2:])
+        tap("Show notifications")
+        wait(0.6)
+        check("with all of them off the kinds are gone", svc["posts"][-1] == "/api/notify?what=all&on=0" and shown() == kinds[:1], (svc["posts"][-2:], shown()))
+        svc["notify"]["why"] = "The recovery stick switched them off."
+        wait(2)
+        check("when it was not the user, it says why", "Switched off to be safe. The recovery stick switched them off." in texts(plane), texts(plane))
+        picture("settings-notify-off")
+        tap("Show notifications")
+        wait(0.6)
+        check("and they come back", shown() == kinds, shown())
+        reach("Show app details")
+        x, p = button("Show app details")
+        n = len(svc["posts"])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, p.y()))
+        wait(0.6)
+        check("a touch on the words of a line counts, too", svc["posts"][n:] == ["/api/details?on=1"], svc["posts"][n:])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, p.y()))
+        wait(0.6)
+        store.setProperty("notice", "The choice could not be saved.")
+        wait(0.3)
+        check("a choice that was not kept is said on the page itself", "The choice could not be saved." in texts(named("settingsPage")), texts(named("settingsPage"))[:4])
+        picture("settings-trouble")
+        store.setProperty("notice", "")
+        place = plane.property("safeHeight")
+        plane.setProperty("safeHeight", 200)
+        wait(0.5)
+        check("the small tile is not covered by it", named("settingsPage").opacity() == 0)
+        plane.setProperty("safeHeight", place)
+        wait(0.5)
+        check("and the page is there again after it", named("settingsPage").opacity() == 1)
         # ---- updates without the screen
         blank = {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}
         about = lambda: [x for x in texts(plane) if x.startswith(("Updates apps and Homebrew", "The test did not", "On."))]
@@ -1240,13 +1344,14 @@ def main():
         wait(1)
         check("in the Installed list too", pictures() == [True], pictures())
         before = len(svc["posts"])
-        tap("Start with car")
+        check("starting an app with the car is not offered", there("Uninstall") and not there("Start with car") and not there("Starts with car"), labels(plane))
+        svc["auto"] = "0x1"
         wait(2)
-        check("one app can be chosen to start with the car", "/api/autostart?id=0x1" in svc["posts"][before:] and there("Starts with car"), svc["posts"][before:])
+        check("one that was chosen before can be seen", there("Starts with car"), labels(plane))
         picture("autostart")
         tap("Starts with car")
         wait(2)
-        check("and the choice taken back", "/api/autostart?id=0" in svc["posts"][before:] and there("Start with car"), svc["posts"][before:])
+        check("and the choice taken back", "/api/autostart?id=0" in svc["posts"][before:] and not there("Starts with car"), svc["posts"][before:])
         svc["icon"] = ""
         wait(2)
         tap("Repositories")
@@ -1337,6 +1442,7 @@ def main():
         confirm_box.setProperty("visible", False)
         svc.update(newest=False, channels=[], newestCode=0)
         svc["versions"], svc["older"] = [], []
+        tap("Close")
         wait(2)
         tap("Repositories")
 
@@ -1492,21 +1598,77 @@ def main():
         svc["job-app"] = "A"
         wait(2)
 
+        # ---- opening the app: it shows that it reads the repositories
+        def reopen(tries, *more):
+            plane.setProperty("layoutState", 2)
+            store.setProperty("lookedAt", time.time() * 1000 - 61000)
+            wait(0.5)
+            before = looks()
+            plane.setProperty("layoutState", 3)
+            store.setProperty("lookTries", tries)
+            wait(2.5)
+            return looks() == before + 1 and store.property("looking")
+        svc.update(phase="downloading", long=5)
+        check("opening the app shows that it reads the repositories", reopen(0) and "Refreshing" in texts(plane) and banner.height() > 0, texts(plane))
+        picture("opening")
+        wait(4.5)
+        check("and that goes when it is done", banner.height() == 0 and "Refreshing" not in texts(plane), texts(plane))
+        check("trying again without a connection does not show each time", reopen(2) and "Refreshing" not in texts(plane) and banner.height() == 0, texts(plane))
+        svc["until"] = 0
+        svc.update(phase="x", long=0.4)
+        wait(2)
+
         # ---- without a connection: a refresh that hangs is not in the way of removing an app
         svc.update(offline=True, kind="refresh", until=time.time() + 60)
         tap("Installed")
         wait(2)
-        check("offline: a refresh in the background keeps nothing waiting", store.property("looking") and not store.property("busy") and not banner.isVisible() and "Refreshing" not in texts(plane), texts(plane))
+        check("offline: a refresh in the background keeps nothing waiting", store.property("looking") and not store.property("busy"), texts(plane))
         picture("installed")
+        dlg = [c for c in store.childItems() if c.property("selfUpdate") is not None][0]
+        svc["removal"] = 3
         tap("Uninstall")
         picture("confirm")
         tap("Yes")
-        wait(2.5)
-        dlg = [c for c in store.childItems() if c.property("selfUpdate") is not None][0]
-        check("offline: an app can be removed while a refresh hangs", "/api/uninstall?id=0x1" in svc["posts"] and dlg.property("result").startswith("A was removed"),
-              (svc["posts"], dlg.property("result")))
+        wait(1.5)
+        check("offline: an app can be removed while a refresh hangs", "/api/uninstall?id=0x1" in svc["posts"] and "Uninstalling A" in texts(plane) and banner.height() > 0, (svc["posts"], texts(plane)))
+        check("without a dialog: the app itself shows it, and the tabs can be used", not dlg.isVisible() and "Uninstalling" in labels(plane) and "Uninstall" not in labels(plane), labels(plane))
+        picture("removing")
+        tap("Apps")
+        check("another tab can be opened meanwhile", store.property("tab") == "apps" and "Uninstalling A" in texts(plane), texts(plane))
+        tap("Installed")
+        wait(2.7)
+        check("then the banner says that it is gone, still without a dialog", {"A removed", "It disappears after the next restart of the unit."} <= set(texts(plane)) and not dlg.isVisible() and "Uninstalling" not in labels(plane), texts(plane))
         picture("removed")
-        dlg.setProperty("visible", False)
+        wait(8.5)
+        check("which goes by itself", banner.height() == 0, texts(plane))
+
+        # ---- when it fails, and only then, there is the dialog
+        svc.update({"offline": False, "installed": True, "removal": 0.4, "job-error": "Some files could not be removed."})
+        wait(2)
+        tap("Uninstall")
+        tap("Yes")
+        wait(2.2)
+        check("a removal that fails opens the dialog, with the reason", dlg.isVisible() and dlg.property("title") == "A was not removed" and dlg.property("result") == "Some files could not be removed." and banner.height() == 0,
+              (dlg.property("title"), dlg.property("result"), banner.height()))
+        picture("not-removed")
+        tap("OK")
+        check("and the app can be uninstalled again", not dlg.isVisible() and "Uninstall" in labels(plane) and "Uninstalling" not in labels(plane), labels(plane))
+        svc["job-error"], svc["refuses"] = "", "Another job is running."
+        tap("Uninstall")
+        tap("Don't show again")
+        tap("Yes")
+        wait(1)
+        check("so does one that the service refuses", dlg.isVisible() and dlg.property("result") == "Another job is running." and "Uninstalling" not in labels(plane), dlg.property("result"))
+        tap("OK")
+        del svc["refuses"]
+        check("Don't show again counts for uninstalling alone", svc["ask-uninstall"] is False and svc.get("ask-install", True) and svc.get("ask", True))
+        wait(1.7)
+        n = len(svc["posts"])
+        tap("Uninstall")
+        wait(2)
+        check("after that a tap is enough", "/api/uninstall?id=0x1" in svc["posts"][n:] and "A removed" in texts(plane) and not dlg.isVisible(), (svc["posts"][n:], texts(plane)))
+        svc["ask-uninstall"] = True
+        store.setProperty("outcome", None)
 
         # ---- the place on the home screen, as the test car gives it: a banner of the unit covers the top 179 of 576 pixels
         svc.update(offline=False, kind="refresh", until=0, installed=True)
@@ -1555,8 +1717,8 @@ def main():
         svc["can"] = "3.1, 3.2"
         wait(2)
         tap_item("settingsIcon")
-        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Update in the background", "Override IHU checks", "Add repositories automatically")]
-        check("home screen: the settings fit, with every line there can be", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
+        ys = [button(b)[1].y() for b in ("Close", "Change", "Update in the background")]
+        check("home screen: the settings fit", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
               named("settingsPage") and [x for x in texts(plane) if x == "Settings"], ys)
         picture("small-settings")
         flick = named("settingsList")
@@ -1599,8 +1761,123 @@ def main():
         svc["offline"] = True
 
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks)))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "retry")):
+    def share_checks():
+        page = lambda: named("telemetryPage")
+        flick = lambda: [c for c in page().childItems()[1].childItems() if c.property("contentY") is not None][0]
+        inside = lambda y0, y1, *names: all(y0 < button(n)[1].y() < y1 for n in names)
+        check("without telemetry in the build nothing is asked", page() is None and "/api/telemetry/look" not in svc["posts"])
+        tap_item("settingsIcon")
+        check("and the settings do not name it", "Share car metrics" not in texts(plane) and "What is shared" not in texts(plane))
+        tap("Close")
+        svc["telemetry"] = {"preview": False, "asked": False, "on": False, "state": "", "before": False, "again": False, "report": ""}
+        wait(2)
+        seen = " ".join(texts(page())) if page() else ""
+        check("the question comes, and says what is never sent", "Help Us Help You" in seen and "Never your VIN" in seen and "test version" not in seen, seen)
+        check("nothing is agreed to by that", not any(p.startswith("/api/telemetry?") for p in svc["posts"]))
+        picture("share")
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(4, 500))
+        wait(0.3)
+        check("a touch beside it is no answer", page() is not None)
+        tap("See what is sent")
+        shown = named("telemetryText").property("text")
+        check("it shows the whole report, value for value", json.loads(shown.split("\n\n")[0]) == json.loads(REPORT) and "worked out in the car from the VIN" in shown and "docs/telemetry.md" in shown, shown)
+        picture("share-report")
+        tap("Back")
+        tap("No thanks")
+        wait(1)
+        check("a no is told to the service", page() is None and svc["posts"][-1] == "/api/telemetry?on=0", svc["posts"][-3:])
+        wait(2)
+        check("and it does not ask again", page() is None)
+        def open_page():                                    # at its end, where these settings are
+            tap_item("settingsIcon")
+            rows = named("settingsList")
+            rows.setProperty("contentY", max(0, rows.property("contentHeight") - rows.height()))
+            wait(0.2)
+        open_page()
+        tap("Share car metrics")
+        wait(2)
+        check("the settings switch it on, without another question", svc["posts"][-1] == "/api/telemetry?on=1" and svc["telemetry"]["on"] and page() is None, svc["posts"][-3:])
+        check("the settings say that it was sent", any("Sent. Not sent again" in t for t in texts(plane)), texts(plane))
+        picture("share-settings")
+        tap("Show")
+        check("the report can be looked at later, without a question", there("Close") and not there("Share") and not there("No thanks") and json.loads(named("telemetryText").property("text").split("\n\n")[0]) == json.loads(REPORT))
+        tap("Close")
+        open_page()
+        tap("Share car metrics")
+        wait(0.5)
+        check("one tap switches it off", svc["posts"][-1] == "/api/telemetry?on=0", svc["posts"][-3:])
+        tap("Close")
+
+        # ---- once more, with another version
+        tap_item("infoIcon")
+        check("the info page has no button for it while this version has sent it", not there("Share car metrics again"))
+        tap("Close")
+        svc["telemetry"].update(again=True, on=False)
+        wait(2)
+        check("another version does not ask by itself", page() is None)
+        tap_item("infoIcon")
+        check("but the info page has a button", there("Share car metrics again"))
+        picture("share-info")
+        n = len(svc["posts"])
+        tap("Share car metrics again")
+        check("which asks first", page() is not None and "Share car metrics again?" in texts(page()) and "/api/telemetry/again" not in svc["posts"])
+        picture("share-again")
+        tap("Cancel")
+        check("Cancel changes nothing", page() is None and not [p for p in svc["posts"][n:] if p != "/api/telemetry/look"], svc["posts"][n:])
+        tap_item("infoIcon")
+        tap("Share car metrics again")
+        tap("Share")
+        wait(1)
+        check("Share sends it, and says so", svc["posts"][-1] == "/api/telemetry/again" and "The car metrics were shared. Thank you." in texts(plane), (svc["posts"][-2:], store.property("notice")))
+        picture("share-thanks")
+        for state, said in (("failed", "The next version of Homebrew can try again"), ("waiting", "There is no internet connection")):
+            svc["share-state"] = state
+            svc["telemetry"].update(again=True, state="sent")
+            wait(2)
+            tap_item("infoIcon")
+            tap("Share car metrics again")
+            tap("Share")
+            wait(6 if state == "waiting" else 2.5)
+            check("it says when that did not work: " + state, said in (store.property("notice") or ""), store.property("notice"))
+        svc["telemetry"].update(before=False, on=True, state="failed")
+        wait(2)
+        open_page()
+        check("the settings say it too", any("could not be sent" in t for t in texts(plane)))
+        tap("Close")
+        store.setProperty("notice", "")
+        del svc["share-state"]
+
+        # the place on the home screen
+        plane.setProperty("layoutState", 3)
+        for k, v in dict(safeX=8, safeY=499, safeWidth=748, safeHeight=397, touchY=499).items():
+            plane.setProperty(k, v)
+        svc["telemetry"].update(before=True, again=True)
+        wait(2)
+        tap_item("infoIcon")
+        check("home screen: the info page fits with the button", inside(499, 880, "Share car metrics again", "Logs", "Close"))
+        picture("small-share-info")
+        tap("Close")
+        store.setProperty("shareAsked", False)
+        svc["telemetry"] = {"preview": True, "asked": False, "on": False, "state": "", "before": False, "again": False, "report": ""}
+        wait(2)
+        check("home screen: the question fits, with its buttons", page() is not None and inside(499, 880, "See what is sent", "No thanks", "Share"))
+        check("home screen: a build that sends nothing says so", any("sends nothing yet" in t for t in texts(page())))
+        check("home screen: its text is there to read", flick().height() > 100, flick().height())
+        picture("small-share")
+        flick().setProperty("contentY", flick().property("contentHeight") - flick().height())
+        wait(0.2)
+        picture("small-share-end")
+        tap("See what is sent")
+        check("home screen: the report can be scrolled", flick().property("contentHeight") > flick().height() > 100, (flick().height(), flick().property("contentHeight")))
+        picture("small-share-report")
+        tap("No thanks")
+        for k in ("safeX", "safeY", "safeWidth", "safeHeight", "touchY"):
+            plane.setProperty(k, 0)
+        svc["telemetry"] = None
+        wait(2)
+
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks)))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself

@@ -33,7 +33,11 @@ static void queue_thread(void *arg)
   for (;;) {
     pl_lock();
     for (i = 0; i < g_n && g_queue[i].state != WAITS; i++) {}
-    if (i == g_n) { job_end(job, 0); pl_unlock(); return; }      /* with the lock held: what comes now begins a new list */
+    if (i == g_n) {
+      job_end(job, 0);                                /* with the lock held: what comes now begins a new list */
+      pl_unlock();
+      return;
+    }
     g_queue[i].state = RUNS;
     repo = g_queue[i].repo; id = g_queue[i].id; own = g_queue[i].own;
     g_st.job.live = 0;

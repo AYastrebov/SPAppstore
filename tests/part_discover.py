@@ -111,6 +111,8 @@ def run(certs):
         check("discover: and that can be switched on again", ok and not os.path.exists(mark))
         ok = api("/api/ask?what=install&on=0", post=True)["ok"] and not api("/api/state")["installAsk"] and api("/api/state")["addAsk"] and os.path.isfile(mark.replace("add-", "install-"))
         check("asking before an app is installed is a choice of its own", ok and api("/api/ask?what=install&on=1", post=True)["ok"] and api("/api/state")["installAsk"])
+        ok = api("/api/ask?what=uninstall&on=0", post=True)["ok"] and not api("/api/state")["uninstallAsk"] and api("/api/state")["installAsk"] and os.path.isfile(mark.replace("add-", "uninstall-"))
+        check("and so is asking before one is uninstalled", ok and api("/api/ask?what=uninstall&on=1", post=True)["ok"] and api("/api/state")["uninstallAsk"])
         look()
 
         # the owner changes their mind, and one server has a problem

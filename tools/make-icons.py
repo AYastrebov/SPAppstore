@@ -118,7 +118,7 @@ def button_icons():
     d.ellipse([pt(4.6, 4.6), pt(19.4, 19.4)], fill=255)
     d.ellipse([pt(8.6, 8.6), pt(15.4, 15.4)], fill=0)
     tick = check                                           # the same, on a filter that is on
-    inks = {"tick": (215, 227, 248, 0), "check": (6, 46, 111, 0), "settings": (196, 199, 197, 0), "branch": (196, 199, 197, 0), "down": (196, 199, 197, 0)}         # onTonal, onPrimary and text2 of qml/Material.js; the others are white
+    inks = {"tick": (215, 227, 248, 0), "check": (6, 46, 111, 0), "settings": (196, 199, 197, 0), "branch": (196, 199, 197, 0), "down": (196, 199, 197, 0), "back": (227, 227, 227, 0)}         # onTonal, onPrimary text and text2 of qml/Material.js; the others are white
     branch, d = canvas()                                   # a line with three dots, one of them beside it
     d.line([pt(7, 6), pt(7, 18)], fill=255, width=round(2 * k))
     d.line([pt(17, 8), pt(17, 10), pt(15, 12.6), pt(7, 13.6)], fill=255, width=round(2 * k), joint="curve")
@@ -132,6 +132,9 @@ def button_icons():
         for x, y in points:
             d.ellipse([pt(x - wide / 2, y - wide / 2), pt(x + wide / 2, y + wide / 2)], fill=255)
 
+    back, d = canvas()                                     # an arrow to the left: out of a page
+    stroke(d, (4.8, 12), (19.4, 12))
+    stroke(d, (11.4, 5.4), (4.8, 12), (11.4, 18.6))
     install, d = canvas()                                  # an arrow down into a tray
     stroke(d, (12, 3.6), (12, 14.6))
     stroke(d, (7.2, 10), (12, 14.8), (16.8, 10))
@@ -158,7 +161,7 @@ def button_icons():
     inks.update({"install": (211, 227, 253, 0), "update": (10, 56, 24, 0), "versions": (215, 227, 248, 0)})
     inks.update({name: text3 for name in ("install-off", "update-off", "done", "blocked", "waiting")})
     for name, pic in (("install", install), ("install-off", install), ("update", update), ("update-off", update), ("done", check), ("blocked", blocked),
-                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("down", down), ("settings", gear), ("check", check), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove)):
+                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("back", back), ("down", down), ("settings", gear), ("check", check), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove)):
         out = Image.new("RGBA", (96, 96), inks.get(name, (255, 255, 255, 0)))
         out.putalpha(pic.resize((96, 96), Image.LANCZOS))
         out.save(os.path.join(APP, "qml", "icon-%s.png" % name), optimize=True)

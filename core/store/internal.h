@@ -89,6 +89,7 @@ int pack_app(const char *zip, const char *base, const char *over);     /* an app
 const char *cpu_check(const char *dir, const char *view, char *err, u32 cap);
 
 /* background.c */
+int background_runs(void);                                     /* a round of it goes on: a test, or the updates */
 int background_working(void);                                  /* the job that runs now was begun by it: nobody is watching */
 const char *background_before(u32 id, const char *name);       /* around each app of its queue: 0, or why it is not to be done */
 void background_after(u32 id, const char *why);
@@ -135,6 +136,22 @@ int discover_name(u32 i, char *full, u32 cap);                 /* with the lock 
 void asks_load(void);
 int index_app(js_node *n, const char *base, st_app *a);        /* one entry of an index; 0: it cannot be installed */
 void discover_json(st_buf *b);
+
+/* telemetry.c */
+void telemetry_load(void);
+void telemetry_after_refresh(int online);
+void telemetry_json(st_buf *b);                                /* with the lock held */
+
+/* notify.c */
+void notify_load(void);
+void notify_look(void);                                        /* after the repositories were read: updates and apps that are new */
+void notify_found(void);                                       /* after a search: repositories that are new */
+void notify_loading(const st_app *app, int same);              /* it is downloaded. same: what is installed with its ID is the same app */
+void notify_loaded(const st_app *app, int same, int update, int ok);   /* and that is over: takes the place of the one before */
+void notify_updated_self(void);
+void notify_self(const char *version);                         /* the Store updates itself; 0: that has ended */
+void notify_off(const char *why);                              /* switches all of them off; why: for the user to read */
+void notify_json(st_buf *b);                                   /* with the lock held */
 
 /* icons.c */
 int icon_png(const u8 *p, u32 n);

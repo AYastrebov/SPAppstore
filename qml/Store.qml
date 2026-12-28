@@ -71,7 +71,7 @@ Rectangle {
     }
     property var outcome: null                    // how it went, for the banner, until it is closed or has been there for a while
     Timer { interval: 8000; running: !!root.outcome && !root.outcome.failed; onTriggered: root.outcome = null }
-    property bool lookAsked: false                // the user tapped Refresh: show how it goes
+    property bool lookAsked: false                // the user tapped Refresh: show how it goes, whatever comes
     property var apps: []
     property var installed: []
     property var repos: []
@@ -95,8 +95,11 @@ Rectangle {
     property bool canAuto: !!(st && st.autoAdd !== undefined && st.discover)       // an older service does not add any by itself
     property bool autoAdd: canAuto && st.autoAdd === true         // what Discover finds goes into the list by itself
     property bool addAsk: !st || st.addAsk !== false              // Discover asks before it adds one
+    property var notify: (st && st.notify) ? st.notify : null      // the unit's notifications: which are on. null: the service is older
     property bool details: !!(st && st.details)                   // a card can be opened, to see all there is to know of the app
     property bool installAsk: !st || st.installAsk !== false      // so does the Apps tab before it installs one
+    property bool uninstallAsk: !st || st.uninstallAsk !== false  // and the Installed tab before it removes one
+    property string removing: ""                  // the ID of the app that is being removed
 
     // ---- talking to the service ------------------------------------------------
     function request(method, path, done) {
@@ -132,9 +135,10 @@ Rectangle {
             k = appsKey + installedKey + reposKey
             if (k !== offersKey) { offersKey = k; offers = together() }
             var shown = s.job.kind !== "refresh" && s.job.kind !== "" && s.job.kind !== "update" && s.job.kind !== "test"      // jobs that get the dialog
+                        && (s.job.kind !== "uninstall" || (!s.job.running && s.job.error !== ""))      // a removal only if it went wrong
             if (s.job.running) {
                 seenJob = true
-                if (s.job.kind === "update") outcome = null
+                if (s.job.kind === "update" || s.job.kind === "uninstall") outcome = null
                 if (shown) {
                     if (!progress.visible || !progress.running) progress.start(jobTitle(s.job))
                     else progress.title = jobTitle(s.job)
@@ -143,6 +147,7 @@ Rectangle {
                 }
             } else if (seenJob) {
                 seenJob = false
+                removing = ""
                 if (s.job.kind === "refresh") {
                     lookAsked = false
                     if (!lookFailed(s)) lookTries = 0
@@ -151,8 +156,6 @@ Rectangle {
                 var said = s.job.error !== "" ? s.job.error
                          : s.job.kind === "install" ? s.job.app + (s.job.live ? " is installed and ready. No restart is needed."
                                                                              : " is installed. It appears after the next restart of the unit.") + keptText(s)
-                         : s.job.kind === "uninstall" ? s.job.app + (s.job.live ? " was removed. No restart is needed."
-                                                                               : " was removed. It disappears after the next restart of the unit.")
                          : s.job.kind === "selfupdate" ? (s.restartNeeded ? "Homebrew is now version " + s.version + ". This screen changes with it after the next restart of the unit."
                                                                             : "The new version is checked and ready. The Store's service starts again to use it.")
                          : ""
@@ -162,6 +165,8 @@ Rectangle {
                     notice = ""
                 } else notice = said
                 if (s.job.kind === "update" && s.queue) outcome = outcomeOf(s.queue)
+                if (s.job.kind === "uninstall" && !shown) outcome = { "title": jobTitle(s.job, true), "count": "", "part": 1, "failed": false,
+                    "detail": s.job.live ? "No restart is needed." : "It disappears after the next restart of the unit." }
             }
             if (channelLook && !s.job.running) { channelLook = false; offerChannel(s) }
             // the service is another version than a moment ago: an update of the Store went in
@@ -181,7 +186,33 @@ Rectangle {
                     request("POST", "/api/refresh?auto=1", function (r) { if (r && r.ok) seenJob = true; poll() })
                 }
             }
+            offerShare()
+            tellShare()
         })
+    }
+
+    // The report about the hardware (core/store/telemetry.c): null where this build has none. The question comes once, ever, when
+    // the first look at the repositories is over and nothing else is in front.
+    property var telemetry: st && st.telemetry ? st.telemetry : null
+    property bool shareAsked: false
+    property string thanks: "The car metrics were shared. Thank you."      // the one line there that is no trouble
+    property int shareTold: -1                    // the user has just pressed Share: 0 and up until it was said what came of it
+    function tellShare() {
+        if (shareTold < 0 || !telemetry || telemetry.preview) { shareTold = -1; return }
+        var s = telemetry.state
+        if (looking || busy || s === "sending") { shareTold = 0; return }
+        if (s === "waiting" && ++shareTold < 3) return          // between the look at the repositories and the sending
+        shareTold = -1
+        notice = s === "failed" ? "The car metrics could not be sent. The next version of Homebrew can try again."
+               : s === "waiting" ? "There is no internet connection. The car metrics are sent when there is one."
+               : s === "sent" ? thanks : notice
+    }
+    function offerShare() {
+        if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || lookWanted || lookedAt === 0) return
+        if (progress.visible || confirm.visible || settings.visible || info.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
+            || sourceChoice.visible || branchChoice.visible || versionChoice.visible || logs.visible) return
+        shareAsked = true
+        share.ask()
     }
 
     // after an installation from a USB stick: that it can be undone
@@ -219,7 +250,24 @@ Rectangle {
         })
     }
 
-    // Starts a job that is followed in the dialog: installing, removing, updating the Store.
+    // Removes an app, after the question. The banner and the app itself show how it goes; only a failure gets the dialog.
+    function uninstall(item) {
+        var path = "/api/uninstall?id=" + item.id
+        if (!uninstallAsk) { remove(path); return }
+        ask("Uninstall " + item.name + "?", "The app and its saved data are deleted from the unit.", path, "", "",
+            st.uninstallAsk !== undefined ? "/api/ask?what=uninstall&on=0" : "")       // an older service cannot keep that choice
+    }
+    function remove(path) {
+        var id = path.substring(path.indexOf("=") + 1), item = installedItem(id), name = item ? item.name : "The app"
+        notice = ""; outcome = null; removing = id
+        request("POST", path, function (r) {
+            if (r && r.ok) seenJob = true         // it may be over before the next look at the service
+            else { removing = ""; progress.title = name + " was not removed"; progress.finish(r ? r.error : "The Store service did not answer.", true) }
+            poll()
+        })
+    }
+
+    // Starts a job that is followed in the dialog: installing in another way than one after the other, updating the Store.
     function actShown(path, title) {
         notice = ""
         progress.start(title)
@@ -497,7 +545,7 @@ Rectangle {
         else out.push(["Installed", app.state === "self" ? "Yes, this is the Store" : app.state === "foreign" ? "Yes, but not by the Store" : "No"])
         if (app) out.push(["Download size", sizeText(app.size)], ["Made for", app.ihu ? "IHU " + app.ihu : "Every IHU version"], ["Author", app.author])
         out.push(["App ID", id])
-        if (item) out.push(["Starts with the car", st && parseInt(st.autostart) === parseInt(id) ? "Yes" : "No"], ["Kept to go back to", item.previous ? item.previous.version : ""])
+        if (item) out.push(["Starts with the car", st && parseInt(st.autostart) === parseInt(id) ? "Yes" : ""], ["Kept to go back to", item.previous ? item.previous.version : ""])
         if (app) out.push(["Older versions", versionsText(app.versions)], ["Description", unread ? app.summary : "", true])
         out.push(["Repository", r ? (r.name !== "" ? r.name + "  (" + repoText(r) + ")" : repoText(r)) : item ? (item.repoLabel ? item.repoLabel : item.repo) : "", true])
         out.push(["Folder on the unit", item && item.folder ? item.folder : app ? app.folder : "", true])
@@ -512,7 +560,8 @@ Rectangle {
     function jobText() {
         if (!(busy || looking) || (progress.visible && !root.compact)) return ""
         if (st && st.job.kind === "test") return ""       // of updates in the background: only a failure is shown
-        if (looking && !lookAsked && !channelLook && (apps.length > 0 || root.compact)) return ""      // nobody waits for it
+        // shown when the app is opened, too; only what it tries again without a connection, every 20 seconds, is not
+        if (looking && !lookAsked && !channelLook && (root.compact || (lookTries > 1 && apps.length > 0))) return ""
         var s = jobSays()
         return s.title + ": " + s.detail + (s.count !== "" ? "  " + s.count : "")
     }
@@ -550,8 +599,13 @@ Rectangle {
             says.line = says.title + "  |  " + says.detail
             return says
         }
+        if (j.kind === "uninstall") {
+            says.title = says.line = jobTitle(j)
+            says.detail = "The app and its saved data are being deleted"
+            return says
+        }
         if (j.kind !== "refresh") {
-            says.title = j.kind === "install" ? "Installing " + j.app : j.kind === "selfupdate" ? "Updating Homebrew" : "Uninstalling " + j.app
+            says.title = j.kind === "install" ? "Installing " + j.app : "Updating Homebrew"
             says.detail = j.phase
             if (j.total > 0) { says.part = Math.min(1, j.done / j.total); says.count = Math.floor(says.part * 100) + "%" }
             return says
@@ -628,7 +682,8 @@ Rectangle {
         }
     }
 
-    // ---- over everything else ------------------------------------------------------
+    // ---- over everything else; the settings first: what is asked from there comes over them ----
+    SettingsPage { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
     UsbDialog { id: usbList; anchors.fill: parent; store: root }
     DiscoverDialog { id: discoverList; anchors.fill: parent; store: root; onSearchAsked: searchKeys.ask(discoverList) }
     SourceDialog { id: sourceChoice; anchors.fill: parent; store: root }
@@ -639,15 +694,16 @@ Rectangle {
         onAccepted: {
             root.trust(action)
             if (ticked) request("POST", never, function (r) { if (!r || !r.ok) notice = r ? r.error : "The choice could not be saved." })
-            root.goingTo = /^\/api\/(selfupdate\?version=|usb\/|previous\?id=0x000000C1)/.test(action) ? root.askedFor : ""; if (doing !== "") root.actShown(action, doing); else root.act(action)
+            root.goingTo = /^\/api\/(selfupdate\?version=|usb\/|previous\?id=0x000000C1)/.test(action) ? root.askedFor : ""
+            if (action.indexOf("/api/uninstall?") === 0) root.remove(action); else if (doing !== "") root.actShown(action, doing); else root.act(action)
         }
     }
     JobDialog { id: progress; anchors.fill: parent; u: root.u }
     BranchDialog { id: branchChoice; anchors.fill: parent; store: root }
     VersionDialog { id: versionChoice; anchors.fill: parent; store: root }
-    InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions) }
-    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open() }
+    InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions); onShareAsked: share.askAgain() }
     LogDaysDialog { id: logDays; anchors.fill: parent; store: root }
+    TelemetryDialog { id: share; anchors.fill: parent; store: root }
     Diagnostics { id: logs; anchors.fill: parent; u: root.u; store: root }
     Keyboard {
         id: keyboard

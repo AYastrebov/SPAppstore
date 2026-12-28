@@ -51,6 +51,9 @@ Item {
     function old() { var n = 0; for (var i = 0; i < s.installed.length; i++) if (s.installed[i].versionCode < 100) n++; return n }
     // [what to wait for, what to do then]
     property var steps: [
+        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); check("the question about the hardware report comes", last.visible && !!text("Never your VIN"), ""); tap("See what is sent") }],
+        [idle, function () { check("it shows the report", !!text('"model_code"'), ""); tap("Back"); tap("No thanks") }],
+        [function () { return s.telemetry.asked && idle() }, function () { check("a no is kept", !last.visible && !s.telemetry.on, JSON.stringify(s.telemetry)) }],
         [function () { return read(2) }, function () { rows("apps", s.offers.length); s.tab = "installed" }],
         [idle, function () { rows("installed", s.installed.length); s.tab = "repos" }],
         [idle, function () { rows("repositories", 2); s.addRepo("benno/ihu-games", -1) }],
@@ -70,7 +73,9 @@ Item {
         [idle, function () { rows("the search is over", s.offers.length); last.filter(false) }],
         [idle, function () { rows("the filter is off", s.offers.length); last.filter(true) }],
         [idle, function () { rows("the filter is on again", s.offers.length); last = having("channelAsked"); last.open() }],
-        [idle, function () { check("the settings open", last.visible, ""); last.visible = false; last = having("logsAsked") }],
+        [idle, function () { check("the settings open, in groups", last.visible && !!text("Storage") && !!text("Show notifications") && s.notify.all, JSON.stringify(s.notify)); tap("Show notifications") }],
+        [function () { return !s.notify.all && idle() }, function () { check("a switch there works, and what depends on it goes", !s.notify.all && !button("New apps"), JSON.stringify(s.notify)); tap("Show notifications") }],
+        [function () { return s.notify.all && idle() }, function () { check("and comes back", !!button("New apps"), ""); last.visible = false; last = having("logsAsked") }],
         [idle, function () { s.act("/api/details?on=1") }],
         [function () { return s.details && idle() && !!button("Details of " + s.offers[0].app.name) }, function () { tap("Details of " + s.offers[0].app.name) }],
         [idle, function () { check("a card opens, with what there is to know", !!text("App ID") && !!text("SHA-256 of the package"), ""); tap("Details of " + s.offers[0].app.name) }],
@@ -90,7 +95,12 @@ Item {
         [function () { return s.repos[3].on === false && idle() }, function () { rows("one far down was switched off", 8) }],
         [idle, function () { stays("the list stays where it is"); s.switchRepo(3, true) }],       // a step later: this Qt lets the timer in while it makes the rows anew
         [function () { return s.repos[3].on !== false && read(8) }, function () { rows("and on again", 8) }],
-        [idle, function () { stays("the list still stays where it is"); Qt.quit() }]]
+        [idle, function () { stays("the list still stays where it is"); s.tab = "installed"; last = s.installed.length }],
+        [idle, function () { check("starting with the car is not offered", !button("Start with car") && !button("Starts with car"), ""); tap("Uninstall") }],
+        [idle, function () { tap("Yes") }],
+        [function () { return s.installed.length === last - 1 && idle() }, function () {
+            check("an app is uninstalled, and the banner says so without a dialog", s.outcome && /removed$/.test(s.outcome.title) && !!text(s.outcome.title) && !having("selfUpdate").visible && s.removing === "", JSON.stringify(s.outcome))
+            if (last > 1) rows("installed, without the one that is gone", last - 1); Qt.quit() }]]
     property var place: null
     function top() { var l = list(), y = l.contentY + 12, r = l.itemAt(l.width / 2, y); return { row: l.indexAt(l.width / 2, y), y: r ? r.y - l.contentY : 999, from: l.contentY + " of " + l.originY } }       // what one sees: this Qt moves originY about
     function stays(what) { var t = top(); check(what, w.place.row > 0 && t.row === w.place.row && Math.abs(t.y - w.place.y) < 2, JSON.stringify([w.place, t])) }
@@ -133,7 +143,7 @@ def main():
         options, ca = main.demo = getattr(main, "demo", None) or preview.demo()
         preview.prepare(True, ca)
         preview.demo_installed()
-        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick", "--telemetry", "preview"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         text = DRIVER.replace("@QML@", "file:///" + os.path.join(HERE, "qml").replace("\\", "/")).replace("@W@", str(SIZES[name][0])).replace("@H@", str(SIZES[name][1]))
         path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % name)
         open(path, "w").write(text)

@@ -130,8 +130,8 @@ search which ones speak of `spappstore` or `sensus ihu`, as neither knows them a
 not answer, the others have to do. GitHub allows ten searches a minute for each address on the internet. Then it reads that file of each one and shows those that can be read, have apps and do not say `"discoverable": false`
 (`core/store/discover.c`; [repositories.md](repositories.md#being-found-or-not)). It asks only when the page is opened, or as below, and at
 most every ten minutes unless told to. It asks before it adds one, until
-*Don't show again* is ticked; installing an app works the same way. The files `add-unasked` and
-`install-unasked` in the Store's data folder keep that (`core/store/asks.c`), and the settings have a switch for each. Replacing another app, and
+*Don't show again* is ticked; installing and uninstalling an app work the same way. The files `add-unasked`, `install-unasked` and
+`uninstall-unasked` in the Store's data folder keep that (`core/store/asks.c`), and the settings have a switch for each. Replacing another app, and
 an app that is not made for the IHU, always ask.
 
 **Adding them automatically.** Off as shipped; the switch is on the Repositories tab and in the settings (`core/store/autoadd.c`, the file
@@ -146,6 +146,15 @@ repositories, and last the branches and betas. The last connection is kept for t
 Each index is asked for with the ETag of the one that is here already: if it is still the same, GitHub answers `304` and sends
 nothing. None of this needs an account, or uses GitHub's API with its hourly limit. The refresh when Homebrew opens
 (`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
+
+**Notifications.** On as shipped (`core/store/notify.c`), each kind with its own switch in the settings; the file `notify-off` keeps what is
+off. An app that is installed or updated has its own, with its icon, its name and the version: while it downloads, and then that it is there, or that
+it failed. That is so in the background, too. How long one stays is one of four steps of the unit, set with a slider (`notify-duration`); how many seconds they are is not known. Updates that are ready, new apps and new repositories come with Homebrew's icon, each only once: `notify-seen`
+has checksums of what is known. The service hands them to the screen's program through shared memory (`core/net/notice.h`), and that
+to the unit (`view/notices.cpp`), which draws them itself. To hear of new repositories, Discover searches once a day while that kind is on, when
+Homebrew is opened or updates in the background: what it asks is [above](#repositories). With
+[the recovery stick](background.md#the-recovery-stick) plugged in there is no notification and no such search, and all of them are switched off.
+So they are when the unit went down while one was handed over, or when that crashed the screen's program twice. The settings then say why.
 
 **The cache.** `data\listed.bin` has the apps, `data\discover.bin` what Discover found, `data\icons` the pictures. All of it can be
 read again: *Clear cache and logs* in the settings deletes it and does so (`core/store/cache.c`). It also

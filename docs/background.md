@@ -3,14 +3,13 @@
 A switch in the settings, **off as shipped**: when the car starts and there is internet, Homebrew updates the installed apps and
 then itself, without being opened. Code: `core/store/background.c`, `core/store/cpu.c`.
 
-**Not tried in a car yet.** Tested on a PC and on the emulated 3.0 and 3.2 (`tests/part_background.py`), which run the
-car's own program and can show neither of these:
+**Tried in one car so far, with an IHU 3.2** (December 2026). There the unit started the service from the manifest that was changed on it, the
+service got online with no screen running, and Homebrew replaced itself. The next start then took that for a crash, and switched all of it off: the
+safety mark came back with the settings that are kept during an update (`arbiter_restore`). That is mended since 1.4, but the mended version has not
+been seen to update itself in a car. An IHU 3.0 or 3.1 has not run any of this. If a unit refuses the service the network
+([network-requirements.md](network-requirements.md)), the test does not get through and updates stay off.
 
-* **Whether the unit starts the service from a manifest that was changed on the unit.** If it does not, part 2 of the test never runs, and
-  updates stay off.
-* **Whether the service gets online without Homebrew's screen.** The network permit is registered by the screen
-  ([network-requirements.md](network-requirements.md)). Without one the service relies on its firewall rule alone. If the unit refuses that, the
-  test says so in the settings ("not permitted by this unit") and updates stay off.
+The rest is tested on a PC and on the emulated 3.0 and 3.2 (`tests/part_background.py`), which run the car's own program.
 
 ## Switching it on begins with a test run
 
@@ -19,7 +18,7 @@ It installs nothing. Each step is written to `data\background-test.txt` before i
 | Part | When | Steps |
 |---|---|---|
 | 1 | at once | write files, and change a copy of the manifest; read the repositories; download an app, unpack it, check its programs, and throw it away |
-| 2 | when the unit has started the service by itself | read the repositories and download an app without the screen; run for another minute |
+| 2 | when the unit has started the service by itself, and Homebrew is closed | read the repositories and download an app without the screen; run for another minute |
 
 Only then does the file end with `complete <version>`. **Updates run only at a start that finds that line**, so never at the start of the test
 itself. Homebrew's screen says nothing about the test unless it does not get through. No connection is no crash: part 2 is tried again at the next start. After an update of Homebrew the new version does part 2 again.
@@ -50,7 +49,7 @@ only after it has run for a minute. If it still happens, use the VBF for [a unit
 
 A USB stick with a **file named `homebrew_recovery`**, at the top or one folder down. What is in the file does not matter, nor does an ending
 (`homebrew_recovery.txt`), nor capitals: an empty text file will do. The service looks when it starts, before every step, and when a stick is plugged in. It then switches off updates in the background,
-*Start with car*, and the services of **all apps that Homebrew installed**. Neither can be switched on while the stick is in. Installing an app again brings its service
+[notifications](technical.md#repositories), *Start with car*, and the services of **all apps that Homebrew installed**. None of these can be switched on while the stick is in. Installing an app again brings its service
 back. Apps that came to the unit another way are left alone, and so are services that already run, until the unit starts again.
 
 ## What is updated, and how
@@ -59,7 +58,10 @@ back. Apps that came to the unit another way are left alone, and so are services
 * One after the other in the usual list, so Homebrew shows them when it is opened. The unit closes an app that is open while it is updated.
 * The version before is kept: *Installed* can go back to it.
 * Each version is tried once. One that failed is left to the user; a lost connection does not count.
-* Homebrew comes last, at the earliest four minutes after the start, and not while its screen is open.
+* Homebrew comes last, at the earliest four minutes after the start, and not while its screen is open: nobody has to have seen it for 30 seconds.
+  The unit keeps the screen's program running unseen, at times for a whole drive. That does not count as open: the screen says in
+  `core/net/permit.h` whether the unit shows it.
+* The unit at times starts its services anew, long after itself. That is a start for the updates, too.
 
 **The processor.** Next to the size and SHA-256 that every download is checked for, each program and library in the package is read instruction by
 instruction, and refused if this unit's processor lacks one: `sdiv`, `udiv`, `vfma` and NEON unless the unit is known to be a 3.2, ARMv8 floating point always. The
