@@ -128,6 +128,7 @@ void store_state_json(st_buf *b);
 void telemetry_url(const char *url);                  /* tests: where the report goes, or "preview" */
 void telemetry_wanted(void);                          /* the next refresh is the screen's: after it the report may go out (telemetry.c) */
 const char *telemetry_look(void);                     /* puts the report together, to be shown; 0, or why not */
+const char *telemetry_again(void);                    /* the user shares it again, with another version than before; 0, or why not */
 const char *telemetry_set(int on);                    /* the user agrees to it, or not; 0, or why not */
 void logs_tick(void);                                 /* deletes the old ones when a new day begins */
 const char *logs_keep(u32 days);                      /* 0, or why not */

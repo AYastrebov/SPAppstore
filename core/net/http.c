@@ -312,6 +312,7 @@ static int exchange(const url_t *u, st_sink *sink, char *location, u32 loccap, i
   sb_str(&req, "\r\n");
   if (sink->post) sb_add(&req, sink->post, sink->post_len);
   if (!r.buf || !line || req.failed) { st_copy(err, errcap, "Out of memory."); goto out; }
+  if (sink->post) sink->posted = 1;
   if (conn_write(c, req.p, req.len)) { *again = kept; conn_fail(c, err, errcap); goto out; }
 
   n = rd_line(&r, line, LINE_CAP);

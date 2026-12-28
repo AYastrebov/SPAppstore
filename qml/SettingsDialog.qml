@@ -13,7 +13,6 @@ Rectangle {
     color: M.scrim
     signal channelAsked()
     signal logDaysAsked()
-    signal shareAsked()
     signal reportAsked()
     function open() { visible = true; flick.contentY = 0 }
 
@@ -122,19 +121,19 @@ Rectangle {
                     on: store.details; active: store.online
                     onClicked: store.act("/api/details?on=" + (on ? "0" : "1"))
                 }
-                SettingRow {                          // core/store/telemetry.c; switched on only after the question, which says what it is
+                SettingRow {                          // core/store/telemetry.c; what is in it is one row further down
                     u: settings.u
                     width: parent.width
                     visible: store.telemetry !== null
-                    title: "Share hardware info"
-                    about: "About this IHU and car, once for each version. Never the VIN or your location."
-                           + (store.telemetry && store.telemetry.preview ? " This test version sends nothing yet." : store.telemetry && store.telemetry.on && store.telemetry.state === "sent" ? " Sent for this version." : "")
+                    title: "Share car metrics"
+                    about: { var t = store.telemetry, s = t ? t.state : ""
+                             return t && t.preview ? "About this IHU and car. This test version sends nothing yet."
+                                  : t && t.on && s === "sent" ? "Sent. Not sent again, unless we change what we ask for."
+                                  : t && t.on && s === "failed" ? "They could not be sent. The next version of Homebrew tries again."
+                                  : t && t.on && s === "waiting" ? "Sent as soon as there is an internet connection."
+                                  : "Helps us improve Homebrew. About this IHU and car, never the VIN or your location." }
                     on: store.telemetry !== null && store.telemetry.on; active: store.online
-                    onClicked: {
-                        if (on) { store.act("/api/telemetry?on=0"); return }
-                        settings.visible = false
-                        settings.shareAsked()
-                    }
+                    onClicked: store.act("/api/telemetry?on=" + (on ? "0" : "1"))
                 }
                 SettingRow {
                     u: settings.u

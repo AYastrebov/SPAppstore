@@ -32,6 +32,7 @@
  *   POST /api/auto-add?on=1|0            put the repositories that Discover finds into the list by itself, or not
  *   POST /api/details?on=1|0            tell more about each app in the state (its package's address and SHA-256, its folder), or not
  *   POST /api/telemetry?on=1|0           the user agrees to the report about the hardware, or not (store/telemetry.c)
+ *   POST /api/telemetry/again            sends it once more, where another version of Homebrew sent it before
  *   POST /api/telemetry/look             puts that report together: "telemetry" in the state shows it. Nothing is sent by this
  *   POST /api/logs/keep?days=N           delete the logs in the shared folder after so many days; 0: never
  *   POST /api/logs/save                  copy the logs to a USB stick; the answer's "said" says where
@@ -230,6 +231,7 @@ static void handle(int s)
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, telemetry_set(v != 0));
   } else if (st_eq(path, "/api/telemetry/look")) result(&out, telemetry_look());
+  else if (st_eq(path, "/api/telemetry/again")) result(&out, telemetry_again());
   else if (st_eq(path, "/api/details")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, store_details(v != 0));

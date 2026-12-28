@@ -29,6 +29,7 @@ typedef struct {
   const char *post;                                   /* sent to the server as JSON (POST), or 0: something is asked for (GET). Not sent on to
                                                        * where a server redirects to */
   u32 post_len;
+  volatile int posted;                                /* out: it is on its way, and may have arrived whatever happens next */
   u32 retry_after;                                    /* out: the seconds its last answer asked to wait, 0 if it did not */
 } st_sink;
 int http_load_roots(const char *pem_path);            /* number of trusted roots, <=0 on failure */

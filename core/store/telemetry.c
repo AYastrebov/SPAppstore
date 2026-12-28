@@ -1,10 +1,13 @@
-/* telemetry.c - one report about the unit and the car, for each version of Homebrew, if the user agrees to it.
+/* telemetry.c - one report about the unit and the car, if the user agrees to it: once, and again only when what is in it changes.
  *
  * What it says is all in write_report(): nothing in it names the car or its owner, and there is no number to tell cars
  * apart or to join two reports. The screen shows the very text that is sent. docs/telemetry.md is the page for users.
  *
- *   <data>\telemetry        "1" the user agreed, "0" did not; not there: was not asked yet
- *   <data>\telemetry-sent   the version that is done with: its report arrived, or the server does not want it
+ *   <data>\telemetry        "1" the user agreed, "0" did not; not there: was not asked yet. Nobody is asked twice
+ *   <data>\telemetry-sent   the version that sent it. From then on nothing goes out by itself any more, as long as FORMAT is the
+ *                           same; with another version the user can share it again (the info page)
+ *   <data>\telemetry-format what FORMAT was then. Not there: 1
+ *   <data>\telemetry-tried  the version that has made its try, written before it: one for each version, whatever comes of it
  *   <data>\car-reading      the version that is just reading the car's settings. Still there later: that ended it, or never came
  *                           back, and this version does not try it again
  *
@@ -14,37 +17,45 @@
 #include "util/util.h"
 #include "platform/platform.h"
 #include "net/net.h"
+#include "net/permit.h"
 #include "store/store.h"
 #include "store/internal.h"
 
 #ifndef ST_TELEMETRY
 #define ST_TELEMETRY ""
 #endif
+/* What is in the report. One higher whenever a field is added or means something else, and never for anything else: every car
+ * that agreed then sends it once more. First teach it to the server (server/src/worker.js), and docs/telemetry.md, the full list */
+#define FORMAT 1u
 #define CAR_WAIT_MS 5000u
-#define TRIES 3                                       /* for each start of the service */
+#define FRESH_MS 60000u                               /* so long after a refresh that got through there still is a connection */
 
 static char g_url[200] = ST_TELEMETRY;
-static int g_asked, g_agreed, g_wanted;
-static volatile int g_reading, g_sending;
-static int g_tries;
-static char g_state[16] = "";                         /* "", "sent", "failed", "closed" */
+static int g_asked, g_agreed;
+static int g_again;                                   /* the user wants it sent again, this once */
+static int g_wanted;                                  /* the refresh that is going on, or comes next, is the screen's */
+static u32 g_sent, g_format;                          /* the version that sent it, or 0, and what FORMAT was */
+static int g_tried, g_waiting;                        /* this version has made its try; there was no connection for it yet */
+static u32 g_online;                                  /* when a refresh last got through, or 0 */
+static volatile int g_reading, g_sending, g_given_way;
 static char *g_report;                                /* once it is there it stays as it is */
 
 void telemetry_url(const char *url) { st_copy(g_url, sizeof g_url, url); }
 static int preview(void) { return st_eq(g_url, "preview"); }
 static int there(void) { return preview() || http_url_ok(g_url); }
 
-static int is_version(const char *name)               /* does the file hold this version's number */
+static u32 version_in(const char *name)               /* the version in the file, or 0 */
 {
   char path[300], *t;
   u32 n = 0, v = 0;
-  int same;
   data_path(path, sizeof path, name);
   t = pl_read_all(path, &n, 16);
-  same = t && st_parse_u32(t, &v) && v == ST_VERSION_CODE;
+  if (!t || !st_parse_u32(t, &v)) v = 0;
   pl_free(t);
-  return same;
+  return v;
 }
+
+static int is_version(const char *name) { return version_in(name) == ST_VERSION_CODE; }
 
 static int put(const char *name, const char *text)
 {
@@ -53,10 +64,10 @@ static int put(const char *name, const char *text)
   return pl_write_all(path, text, st_len(text));
 }
 
-static int put_version(const char *name)
+static int put_number(const char *name, u32 v)
 {
   char t[16];
-  st_fmt(t, sizeof t, "%u", (u32)ST_VERSION_CODE);
+  st_fmt(t, sizeof t, "%u", v);
   return put(name, t);
 }
 
@@ -69,8 +80,12 @@ void telemetry_load(void)
   g_asked = t && (t[0] == '0' || t[0] == '1');
   g_agreed = g_asked && t[0] == '1';
   pl_free(t);
-  if (is_version("telemetry-sent")) st_copy(g_state, sizeof g_state, "sent");
-  if (there()) pl_log("hardware report: %s%s%s", !g_asked ? "the user was not asked yet" : g_agreed ? "agreed to" : "not wanted", g_state[0] ? ", done for this version" : "", preview() ? "; this build sends nothing" : "");
+  g_sent = version_in("telemetry-sent");
+  g_format = version_in("telemetry-format");
+  if (!g_format) g_format = 1;                        /* 1.4.3 did not write it down */
+  g_tried = is_version("telemetry-tried") || g_sent == ST_VERSION_CODE;
+  if (there()) pl_log("hardware report: %s%s%s", g_sent && g_format == FORMAT ? "sent before" : !g_asked ? "the user was not asked yet" : g_agreed ? "agreed to" : "not wanted", !g_sent && g_tried ? ", this version has tried" : "",
+                      preview() ? "; this build sends nothing" : "");
 }
 
 /* ---- the report ------------------------------------------------------------------- */
@@ -90,7 +105,7 @@ static int read_car(void)
   char path[300];
   u32 t;
   if (is_version("car-reading")) { pl_log("hardware report: reading the car's settings did not end well before, so it is left out"); return 0; }
-  if (put_version("car-reading")) return 0;
+  if (put_number("car-reading", ST_VERSION_CODE)) return 0;
   if (pl_thread(car_thread, 0)) return 0;
   for (t = pl_ticks(); !__atomic_load_n(&g_car.done, __ATOMIC_ACQUIRE); pl_sleep(20))
     if (pl_ticks() - t > CAR_WAIT_MS) { pl_log("hardware report: the car's settings do not answer"); return 0; }
@@ -122,7 +137,7 @@ static void write_report(st_buf *b, int car)
   board = g_st.board[0] && pl_board(&rev, &structure) == 0;       /* only a unit that was asked before: see ihu_version.c */
   for (i = 0; v[i] && v[i] != '-' && i < sizeof t - 1; i++) t[i] = v[i];
   t[i] = 0;
-  sb_fmt(b, "{\"format\":1,\"homebrew\":{\"version\":\"%s\",\"channel\":\"%s\"},\"unit\":{", t, v[i] ? "beta" : "release");
+  sb_fmt(b, "{\"format\":%u,\"homebrew\":{\"version\":\"%s\",\"channel\":\"%s\"},\"unit\":{", FORMAT, t, v[i] ? "beta" : "release");
   ihu_text(one, t, sizeof t);
   text(b, "ihu", one != 0, t); sb_str(b, ",");
   text(b, "ihu_from", one != 0, one == g_st.ihu_can ? "detected" : "chosen"); sb_str(b, ",");
@@ -184,68 +199,131 @@ const char *telemetry_look(void)
 /* ---- sending ---------------------------------------------------------------------- */
 
 static int nothing(void *ctx, const u8 *p, u32 n) { (void)ctx; (void)p; (void)n; return 0; }       /* the answer is not used */
-static int give_way(void) { return !g_agreed || job_waits() || net_wanted(); }
+static st_sink g_sink;                                /* only one is sent at a time */
 
-static void say(const char *state)
+static int give_way(void)
 {
-  pl_lock(); st_copy(g_state, sizeof g_state, state); pl_unlock();
+  if (g_sink.posted) return 0;                        /* it may be there already: wait for the answer, which takes 12 seconds at most */
+  if ((!g_agreed && !g_again) || job_waits() || net_wanted()) g_given_way = 1;
+  return g_given_way;
 }
+
+/* is there something that this version should still send */
+static int wish(void) { return there() && !preview() && !g_tried && !g_sending && (g_again || (g_agreed && (!g_sent || g_format != FORMAT))); }
 
 static void send_thread(void *arg)
 {
-  st_sink s;
-  char err[200];
+  char err[200], path[300];
   u32 t;
+  int screen = permit_screen();
   (void)arg;
   for (t = pl_ticks(); g_reading && pl_ticks() - t < 2 * CAR_WAIT_MS; ) pl_sleep(50);
-  if (make_report() && g_agreed) {
-    memset(&s, 0, sizeof s);
-    s.data = nothing; s.max = 4096;
-    s.post = g_report; s.post_len = st_len(g_report);
+  g_given_way = 0;
+  memset(&g_sink, 0, sizeof g_sink);
+  if (make_report() && !give_way() && !put_number("telemetry-tried", ST_VERSION_CODE)) {      /* before it is sent: it must not go out twice */
+    g_sink.data = nothing; g_sink.max = 4096;
+    g_sink.post = g_report; g_sink.post_len = st_len(g_report);
     err[0] = 0;
     net_begin();
     http_background(give_way);
-    http_get(g_url, &s, err, sizeof err);
+    http_get(g_url, &g_sink, err, sizeof err);
     http_background(0);
     net_end();
-    /* 410: no more reports are wanted. 400 and 413: this version's are not understood */
-    if (s.status == 200 || s.status == 410 || s.status == 400 || s.status == 413) {
-      put_version("telemetry-sent");
-      say(s.status == 200 ? "sent" : "closed");
-      pl_log("hardware report: %s", s.status == 200 ? "sent" : "the server does not want it; this version does not try again");
-    } else { say("failed"); pl_log("hardware report: not sent: %s", err); }
-  }
+    if (g_sink.status == 200) {
+      put_number("telemetry-sent", ST_VERSION_CODE);
+      put_number("telemetry-format", FORMAT);
+      pl_lock(); g_sent = ST_VERSION_CODE; g_format = FORMAT; g_tried = 1; g_again = 0; pl_unlock();
+      pl_log("hardware report: sent");
+    } else if (!g_sink.posted && (g_given_way || (screen && !permit_screen()))) {   /* the user did something else, or closed the screen: that was no try */
+      data_path(path, sizeof path, "telemetry-tried");
+      pl_delete(path);
+      pl_lock(); g_waiting = 1; pl_unlock();
+      pl_log("hardware report: made way for something else");
+    } else {
+      pl_lock(); g_tried = 1; g_again = 0; pl_unlock();
+      pl_log("hardware report: not sent, and this version does not try again: %s", err);
+    }
+  } else { pl_lock(); g_waiting = 1; pl_unlock(); }
   g_sending = 0;
 }
 
-static void send_it(void)
+/* with the lock held: 1 if the thread has to be started */
+static int begin(void)
 {
-  int go;
-  pl_lock();
-  go = there() && !preview() && g_agreed && !g_sending && g_tries < TRIES && !st_eq(g_state, "sent") && !st_eq(g_state, "closed");
-  if (go) { g_sending = 1; g_tries++; }
-  pl_unlock();
-  if (go && pl_thread(send_thread, 0)) g_sending = 0;
+  if (!wish()) return 0;
+  g_waiting = 0;
+  g_sending = 1;
+  return 1;
 }
 
+static void start(void) { if (pl_thread(send_thread, 0)) g_sending = 0; }
+
 void telemetry_wanted(void) { g_wanted = 1; }         /* the refresh that starts now was asked for by the screen */
-void telemetry_after_refresh(void) { if (g_wanted) { g_wanted = 0; send_it(); } }
+
+/* online: the refresh got through to a server. Only then is it tried */
+void telemetry_after_refresh(int online)
+{
+  int go = 0;
+  pl_lock();
+  g_online = online ? pl_ticks() | 1u : 0;
+  if (g_wanted) {
+    g_wanted = 0;
+    if (online) go = begin();
+    else g_waiting = wish();
+  }
+  pl_unlock();
+  if (go) start();
+}
+
+/* the user has just said yes: at once if there is a connection for certain, else after a refresh, which shows it */
+static void now(void)
+{
+  int go = 0, look = 0;
+  pl_lock();
+  if (wish()) {
+    if (g_online && pl_ticks() - g_online < FRESH_MS) go = begin();
+    else { look = g_wanted = 1; g_waiting = 1; }
+  }
+  pl_unlock();
+  if (go) start();
+  if (look) store_start_refresh(0);                   /* not while something else goes on: then it waits for the next one */
+}
 
 const char *telemetry_set(int on)
 {
   if (!there()) return "This build sends no reports.";
   if (put("telemetry", on ? "1" : "0")) return "The choice could not be saved.";
-  pl_lock(); g_asked = 1; g_agreed = on; pl_unlock();
+  pl_lock();
+  g_asked = 1; g_agreed = on;
+  if (!on) g_again = g_waiting = 0;
+  pl_unlock();
   pl_log("hardware report: %s", on ? "the user agreed" : "the user does not want it");
-  if (on) send_it();
+  if (on) now();
   return 0;
 }
 
-/* with the lock held */
+const char *telemetry_again(void)
+{
+  int may;
+  if (!there() || preview()) return "This build sends no reports.";
+  pl_lock();
+  may = g_sent && !g_tried;
+  if (may) g_again = 1;
+  pl_unlock();
+  if (!may) return g_sent == ST_VERSION_CODE ? "It was shared with this version already." : g_tried ? "This version has tried already. The next one can try again." : "It was not shared before.";
+  pl_log("hardware report: the user shares it again");
+  now();
+  return 0;
+}
+
+/* with the lock held. state: "" nothing to do, "waiting" for a connection, "sending", "sent", by this version or an earlier one,
+ * "failed": this version has tried. again: the user can share it again */
 void telemetry_json(st_buf *b)
 {
+  const char *state = g_sending ? "sending" : g_sent == ST_VERSION_CODE ? "sent" : g_tried ? "failed" : g_waiting ? "waiting" : g_sent ? "sent" : "";
   if (!there()) { sb_str(b, ",\"telemetry\":null"); return; }
-  sb_fmt(b, ",\"telemetry\":{\"preview\":%s,\"asked\":%s,\"on\":%s,\"state\":\"%s\",\"report\":", preview() ? "true" : "false", g_asked ? "true" : "false", g_agreed ? "true" : "false", g_state);
+  sb_fmt(b, ",\"telemetry\":{\"preview\":%s,\"asked\":%s,\"on\":%s,\"state\":\"%s\",", preview() ? "true" : "false", g_asked ? "true" : "false", g_agreed ? "true" : "false", state);
+  sb_fmt(b, "\"before\":%s,\"again\":%s,\"report\":", g_sent ? "true" : "false", g_sent && !g_tried && !g_sending && !g_again && !preview() ? "true" : "false");
   sb_json(b, g_report ? g_report : "");
   sb_str(b, "}");
 }

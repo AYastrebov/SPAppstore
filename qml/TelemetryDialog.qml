@@ -1,5 +1,6 @@
-// SPAppstore - "Share hardware info?": asked once, and again from the settings. It shows the very text that is sent
-// (core/store/telemetry.c). Nothing is sent before the user presses Share.
+// SPAppstore - "Help Us Help You": asked once and never again, whatever the answer is; the settings have a switch for it. The
+// info page opens it to share them again.
+// It shows the very text that is sent (core/store/telemetry.c). Nothing is sent before the user presses Share.
 import QtQuick 2.0
 import "Material.js" as M
 
@@ -14,10 +15,16 @@ Rectangle {
 
     visible: false
     color: M.scrim
-    function ask() { asking = true; open = false; show() }
-    function look() { asking = false; open = true; show() }
+    property bool again: false                    // they were shared before, with another version
+    function ask() { asking = true; again = false; open = false; show() }
+    function askAgain() { asking = true; again = true; open = false; show() }
+    function look() { asking = false; again = false; open = true; show() }
     function show() { flick.contentY = 0; visible = true; store.request("POST", "/api/telemetry/look", function (r) { store.poll() }) }
-    function answer(on) { visible = false; store.act("/api/telemetry?on=" + (on ? "1" : "0")) }
+    function answer(on) {
+        visible = false
+        // when the state after it is there; an error is said already
+        if (!again || on) store.act(again ? "/api/telemetry/again" : "/api/telemetry?on=" + (on ? "1" : "0"), function () { if (on && store.notice === "") store.shareTold = 0 })
+    }
 
     // the report as lines that can be read; it is the same text, only spread out
     function lines(report) {
@@ -32,7 +39,7 @@ Rectangle {
         Text {
             id: title
             x: 32 * u; y: (store.widget ? 14 : 28) * u; width: parent.width - 64 * u; wrapMode: Text.WordWrap
-            text: share.open ? "What is sent" : "Share hardware info?"; color: M.text; font.pixelSize: 34 * u
+            text: share.open ? "What is sent" : share.again ? "Share car metrics again?" : "Help Us Help You"; color: M.text; font.pixelSize: 34 * u
         }
         Rectangle {                               // there is more than fits
             visible: flick.contentHeight > flick.height + 1
@@ -50,11 +57,11 @@ Rectangle {
                 objectName: "telemetryText"
                 width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: M.text2; font.pixelSize: (share.open ? 22 : 24) * u
                 text: share.open ? share.lines(share.t ? share.t.report : "")
-                    : "It helps to make Homebrew and its apps work on more cars. Sent once for each version of Homebrew:\n\n"
-                      + "- the IHU version, its processor, graphics, memory and storage\n"
-                      + "- the car's model, model year, engine, gearbox and a few parts, such as the amplifier\n\n"
-                      + "Never sent: the VIN, serial numbers, your location, names, or which apps you have. The model year is worked out in the car from the VIN.\n\n"
-                      + "You can change this in the settings at any time."
+                                   + "\n\nThe model year is worked out in the car from the VIN. The VIN itself is never sent.\n\nWhat each line means: github.com/aaayd/SPAppstore, docs/telemetry.md"
+                    : (share.again ? "You have shared them before, with another version of Homebrew. This sends them once more."
+                       : "Would you share some information about your hardware? It helps us understand which cars Homebrew runs on, and make it better.\n\n"
+                         + "It is sent once, and again only if we change what we ask for. Never your VIN, your location or anything that names you.\n\n"
+                         + "You can change your mind in the settings at any time.")
                       + (share.t && share.t.preview ? "\n\nThis test version sends nothing yet. You can see what it would send." : "")
             }
         }
@@ -73,7 +80,7 @@ Rectangle {
                 u: share.u
                 visible: share.asking
                 anchors.right: yes.left; anchors.rightMargin: 12 * u; width: 170 * u; height: 72 * u; kind: "text"
-                label: "No thanks"
+                label: share.again ? "Cancel" : "No thanks"
                 onClicked: share.answer(false)
             }
             StoreButton {

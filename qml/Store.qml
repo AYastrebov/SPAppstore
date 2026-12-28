@@ -182,13 +182,26 @@ Rectangle {
                 }
             }
             offerShare()
+            tellShare()
         })
     }
 
-    // The report about the hardware (core/store/telemetry.c): null where this build has none. The question comes once, when
+    // The report about the hardware (core/store/telemetry.c): null where this build has none. The question comes once, ever, when
     // the first look at the repositories is over and nothing else is in front.
     property var telemetry: st && st.telemetry ? st.telemetry : null
     property bool shareAsked: false
+    property string thanks: "The car metrics were shared. Thank you."      // the one line there that is no trouble
+    property int shareTold: -1                    // the user has just pressed Share: 0 and up until it was said what came of it
+    function tellShare() {
+        if (shareTold < 0 || !telemetry || telemetry.preview) { shareTold = -1; return }
+        var s = telemetry.state
+        if (looking || busy || s === "sending") { shareTold = 0; return }
+        if (s === "waiting" && ++shareTold < 3) return          // between the look at the repositories and the sending
+        shareTold = -1
+        notice = s === "failed" ? "The car metrics could not be sent. The next version of Homebrew can try again."
+               : s === "waiting" ? "There is no internet connection. The car metrics are sent when there is one."
+               : s === "sent" ? thanks : notice
+    }
     function offerShare() {
         if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || lookWanted || lookedAt === 0) return
         if (progress.visible || confirm.visible || settings.visible || info.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
@@ -658,8 +671,8 @@ Rectangle {
     JobDialog { id: progress; anchors.fill: parent; u: root.u }
     BranchDialog { id: branchChoice; anchors.fill: parent; store: root }
     VersionDialog { id: versionChoice; anchors.fill: parent; store: root }
-    InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions) }
-    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onShareAsked: share.ask(); onReportAsked: share.look() }
+    InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions); onShareAsked: share.askAgain() }
+    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
     LogDaysDialog { id: logDays; anchors.fill: parent; store: root }
     TelemetryDialog { id: share; anchors.fill: parent; store: root }
     Diagnostics { id: logs; anchors.fill: parent; u: root.u; store: root }

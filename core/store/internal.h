@@ -138,7 +138,7 @@ void discover_json(st_buf *b);
 
 /* telemetry.c */
 void telemetry_load(void);
-void telemetry_after_refresh(void);
+void telemetry_after_refresh(int online);
 void telemetry_json(st_buf *b);                                /* with the lock held */
 
 /* icons.c */

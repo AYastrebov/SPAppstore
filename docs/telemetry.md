@@ -1,23 +1,51 @@
-# The hardware report
+# Help Us Help You: what Homebrew shares, if you say yes
 
-Homebrew can send one small report about the head unit and the car it is in. It is there to know which units and cars
-Homebrew and its apps have to work on. **Nothing is sent unless you say yes**, and it can be switched off again under
-Settings, "Share hardware info".
+Homebrew asks once if you would share some information about your hardware. It helps to understand which units and cars
+Homebrew and its apps run on, and to make them better.
 
-* It is sent once for each version of Homebrew, after you have opened it, and never while it works in the background.
-* "What is shared" in the settings shows the whole report, word for word.
+* **Nothing is sent unless you say yes.** If you say no, you are never asked again.
+* If you say yes, it is sent once. A new version of Homebrew does not send it again. Only a change of the list below does.
+* **Settings, "Share car metrics"** switches it on or off at any time. "What is shared" shows your whole report, word for word.
+* If you want to share it again, with a later version, the info page has a button for that.
+* It is only tried right after Homebrew has reached the internet, and never while it works in the background. If it fails,
+  this version of Homebrew does not try again. The next one does, once.
 * There is no number for the car or the unit in it, so two reports cannot be told to come from the same car.
 
-## What is in it
+## The full list
 
-| | |
-|---|---|
-| Homebrew | version, release or beta |
-| The unit | IHU version and whether it was detected or chosen, revision and structure of the board, version of Windows CE |
-| Hardware | processor, cores, processor features, graphics (SGX or RGX), memory and storage: size and free |
-| The car | the unit's own code numbers for model, engine, propulsion, gearbox, IHU level, amplifier, steering side, driver display, head-up display and connectivity; the model year |
+This is everything, format 1. What cannot be read is sent as `"unknown"`. The examples are made up.
 
-What cannot be read is sent as `"unknown"`.
+| Field | Example | What it is |
+|---|---|---|
+| `format` | `1` | which version of this list it is |
+| **`homebrew`** | | |
+| `version` | `"1.5.0"` | the version of Homebrew |
+| `channel` | `"release"` | `release` or `beta` |
+| **`unit`** | | |
+| `ihu` | `"3.0"` | the version of the head unit: 3.0, 3.1 or 3.2 |
+| `ihu_from` | `"detected"` | whether Homebrew found that out (`detected`) or it was set by hand (`chosen`) |
+| `board_revision` | `3` | the revision of its circuit board |
+| `board_structure` | `"0x00020000"` | the variant of that board |
+| `windows_ce` | `"7.0.2800"` | the version of its Windows CE |
+| **`hardware`** | | |
+| `cpu` | `"ARM level 7 revision 1"` | the kind of processor |
+| `cores` | `2` | how many cores it has |
+| `cpu_features` | `"0x00000016"` | what the processor can do, one bit for each feature that Windows CE knows |
+| `gpu` | `"SGX"` | the graphics: `SGX` or `RGX` |
+| `ram_mb`, `ram_free_mb` | `1024`, `400` | the memory, and how much of it was free, in MB |
+| `storage_gb`, `storage_free_gb` | `8`, `5` | the storage that apps are on, and how much of it was free, in GB |
+| **`car`** | | numbers that the unit itself uses, not names |
+| `model_code` | `9` | the model |
+| `year` | `2017` | the model year, see below |
+| `engine_code` | `9` | the engine |
+| `propulsion_code` | `9` | the kind of drive |
+| `gearbox_code` | `9` | the gearbox |
+| `ihu_level_code` | `9` | the equipment level of the head unit |
+| `amplifier_code` | `9` | the amplifier and the speakers |
+| `steering_code` | `9` | the side the steering wheel is on |
+| `driver_display_code` | `9` | the kind of display behind the steering wheel |
+| `head_up_display_code` | `9` | whether there is a head-up display |
+| `connectivity_code` | `9` | the module for the mobile network |
 
 **The model year is worked out in the car from the VIN.** It is one of its 17 characters. The program reads the VIN from
 the unit for that, takes that character and wipes its copy at once. The VIN is not sent, saved or written to a log.

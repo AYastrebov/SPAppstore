@@ -319,6 +319,8 @@ static u32 read_index(u32 ridx, st_repo *repo, st_app *found, u32 nfound, old_li
   return nfound;
 }
 
+static int g_source_read;                             /* this refresh got through to the update source */
+
 /* looks in the update source for a Store newer than this one, and for the older ones it lists */
 static void check_update(old_list *olds)
 {
@@ -333,6 +335,7 @@ static void check_update(old_list *olds)
     job_phase(g_refresh, "checking for updates", 0);
     channel_url(src->url, sizeof src->url);
     n = read_index(ST_REPO_SELF, src, list, 0, olds);
+    g_source_read |= src->loaded;
     for (i = w = first; i < olds->n; i++)             /* older than this one, not only than the newest */
       if (olds->old[i].id == ST_STORE_ID && olds->old[i].version_code < ST_VERSION_CODE) { if (w != i) olds->old[w] = olds->old[i]; w++; }
     olds->n = w;
@@ -399,6 +402,7 @@ static void refresh_thread(void *arg)
   if (!found || !repos || !olds) { pl_free(found); pl_free(repos); pl_free(olds); job_end(job, "Out of memory."); return; }
   net_begin();
   g_refresh = job;
+  g_source_read = 0;
   http_background(stopped);
   pl_lock();
   edits = g_edits;
@@ -459,7 +463,7 @@ static void refresh_thread(void *arg)
   net_end();
   job_end(job, 0);
   if (used && k) icons_start();                       /* the pictures come in after the list */
-  telemetry_after_refresh();
+  telemetry_after_refresh(k || g_source_read);
 }
 
 int store_start_refresh(int all)
