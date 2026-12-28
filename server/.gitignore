@@ -1,0 +1,4 @@
+.wrangler/
+node_modules/
+# the real settings with the database ID: only on the PC that deploys
+wrangler.local.toml

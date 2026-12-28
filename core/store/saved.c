@@ -229,6 +229,7 @@ void store_init(void)
   asks_load();
   auto_load();
   logs_load();
+  telemetry_load();
   own_icons();
   trial_load();
   pl_log("store ready: %u repositories, %u apps installed by the Store", g_st.nrepos, g_st.ninst);

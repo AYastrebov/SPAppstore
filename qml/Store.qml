@@ -181,7 +181,20 @@ Rectangle {
                     request("POST", "/api/refresh?auto=1", function (r) { if (r && r.ok) seenJob = true; poll() })
                 }
             }
+            offerShare()
         })
+    }
+
+    // The report about the hardware (core/store/telemetry.c): null where this build has none. The question comes once, when
+    // the first look at the repositories is over and nothing else is in front.
+    property var telemetry: st && st.telemetry ? st.telemetry : null
+    property bool shareAsked: false
+    function offerShare() {
+        if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || lookWanted || lookedAt === 0) return
+        if (progress.visible || confirm.visible || settings.visible || info.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
+            || sourceChoice.visible || branchChoice.visible || versionChoice.visible || logs.visible) return
+        shareAsked = true
+        share.ask()
     }
 
     // after an installation from a USB stick: that it can be undone
@@ -646,8 +659,9 @@ Rectangle {
     BranchDialog { id: branchChoice; anchors.fill: parent; store: root }
     VersionDialog { id: versionChoice; anchors.fill: parent; store: root }
     InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions) }
-    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open() }
+    SettingsDialog { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onShareAsked: share.ask(); onReportAsked: share.look() }
     LogDaysDialog { id: logDays; anchors.fill: parent; store: root }
+    TelemetryDialog { id: share; anchors.fill: parent; store: root }
     Diagnostics { id: logs; anchors.fill: parent; u: root.u; store: root }
     Keyboard {
         id: keyboard

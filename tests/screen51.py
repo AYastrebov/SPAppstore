@@ -51,6 +51,9 @@ Item {
     function old() { var n = 0; for (var i = 0; i < s.installed.length; i++) if (s.installed[i].versionCode < 100) n++; return n }
     // [what to wait for, what to do then]
     property var steps: [
+        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); check("the question about the hardware report comes", last.visible && !!text("Never sent: the VIN"), ""); tap("See what is sent") }],
+        [idle, function () { check("it shows the report", !!text('"model_code"'), ""); tap("Back"); tap("No thanks") }],
+        [function () { return s.telemetry.asked && idle() }, function () { check("a no is kept", !last.visible && !s.telemetry.on, JSON.stringify(s.telemetry)) }],
         [function () { return read(2) }, function () { rows("apps", s.offers.length); s.tab = "installed" }],
         [idle, function () { rows("installed", s.installed.length); s.tab = "repos" }],
         [idle, function () { rows("repositories", 2); s.addRepo("benno/ihu-games", -1) }],
@@ -133,7 +136,7 @@ def main():
         options, ca = main.demo = getattr(main, "demo", None) or preview.demo()
         preview.prepare(True, ca)
         preview.demo_installed()
-        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick", "--telemetry", "preview"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         text = DRIVER.replace("@QML@", "file:///" + os.path.join(HERE, "qml").replace("\\", "/")).replace("@W@", str(SIZES[name][0])).replace("@H@", str(SIZES[name][1]))
         path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % name)
         open(path, "w").write(text)

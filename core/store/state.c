@@ -61,6 +61,7 @@ void store_state_json(st_buf *b)
   discover_json(b);
   queue_json(b);
   background_json(b);
+  telemetry_json(b);
   sb_str(b, ",\"repos\":[");
   for (i = 0; i < g_st.nrepos; i++) {
     st_repo *r = &g_st.repos[i];

@@ -459,6 +459,7 @@ static void refresh_thread(void *arg)
   net_end();
   job_end(job, 0);
   if (used && k) icons_start();                       /* the pictures come in after the list */
+  telemetry_after_refresh();
 }
 
 int store_start_refresh(int all)

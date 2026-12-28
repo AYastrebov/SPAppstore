@@ -51,6 +51,9 @@ jobs:
         env:
           LETTERS: ${{ steps.version.outputs.letters }}
           BETA: ${{ steps.version.outputs.beta }}
+          # where the hardware report goes (docs/telemetry.md). Not a secret once it is in a release, but forks do not have it. A beta
+          # without it asks and shows the report, and sends nothing; a release without it has no telemetry at all
+          TELEMETRY_URL: ${{ secrets.TELEMETRY_URL || (steps.version.outputs.beta != '' && 'preview') || '' }}
         run: |
           python build.py host
           # two VBFs: for a car without Homebrew, and for one whose Homebrew is running

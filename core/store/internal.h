@@ -136,6 +136,11 @@ void asks_load(void);
 int index_app(js_node *n, const char *base, st_app *a);        /* one entry of an index; 0: it cannot be installed */
 void discover_json(st_buf *b);
 
+/* telemetry.c */
+void telemetry_load(void);
+void telemetry_after_refresh(void);
+void telemetry_json(st_buf *b);                                /* with the lock held */
+
 /* icons.c */
 int icon_png(const u8 *p, u32 n);
 

@@ -26,9 +26,15 @@ QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 svc = {"looks": 0, "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
+
+
+REPORT = json.dumps({"format": 1, "homebrew": {"version": "1.4.7", "channel": "beta"}, "unit": {"ihu": "3.2", "ihu_from": "detected", "board_revision": 5, "board_structure": "0x00010000", "windows_ce": "7.0.2864"},
+                     "hardware": {"cpu": "ARM level 15 revision 1", "cores": 4, "cpu_features": "0x0C00001B", "gpu": "RGX", "ram_mb": 2048, "ram_free_mb": 900, "storage_gb": 29, "storage_free_gb": 12},
+                     "car": {"model_code": 4, "engine_code": 12, "propulsion_code": 1, "gearbox_code": 2, "ihu_level_code": 3, "amplifier_code": 2, "steering_code": 1, "driver_display_code": 2, "head_up_display_code": 1,
+                             "connectivity_code": 1, "year": 2019}}, separators=(",", ":"))
 
 
 class Service(http.server.BaseHTTPRequestHandler):
@@ -56,6 +62,10 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/logs/keep?days="):
             svc["log-days"] = int(self.path.split("=")[1])
+        if self.path.startswith("/api/telemetry?on="):
+            svc["telemetry"].update(asked=True, on=self.path.endswith("1"), state="sent" if self.path.endswith("1") else "")
+        if self.path == "/api/telemetry/look":
+            svc["telemetry"]["report"] = REPORT
         if self.path == "/api/cache/clear":
             svc["cleared"] = True
         if self.path.startswith("/api/queue?") and "queue-kind" in svc:
@@ -105,7 +115,7 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "telemetry": svc.get("telemetry"), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -1599,8 +1609,81 @@ def main():
         svc["offline"] = True
 
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks)))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "retry")):
+    def share_checks():
+        page = lambda: named("telemetryPage")
+        flick = lambda: [c for c in page().childItems()[1].childItems() if c.property("contentY") is not None][0]
+        inside = lambda y0, y1, *names: all(y0 < button(n)[1].y() < y1 for n in names)
+        check("without telemetry in the build nothing is asked", page() is None and "/api/telemetry/look" not in svc["posts"])
+        tap_item("settingsIcon")
+        check("and the settings do not name it", "Share hardware info" not in texts(plane) and "What is shared" not in texts(plane))
+        tap("Close")
+        svc["telemetry"] = {"preview": False, "asked": False, "on": False, "state": "", "report": ""}
+        wait(2)
+        seen = " ".join(texts(page())) if page() else ""
+        check("the question comes, and says what is never sent", "Share hardware info?" in seen and "Never sent: the VIN" in seen and "worked out in the car from the VIN" in seen and "test version" not in seen, seen)
+        check("nothing is agreed to by that", not any(p.startswith("/api/telemetry?") for p in svc["posts"]))
+        picture("share")
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(4, 500))
+        wait(0.3)
+        check("a touch beside it is no answer", page() is not None)
+        tap("See what is sent")
+        shown = named("telemetryText").property("text")
+        check("it shows the whole report, value for value", json.loads(shown) == json.loads(REPORT), shown)
+        picture("share-report")
+        tap("Back")
+        tap("No thanks")
+        wait(1)
+        check("a no is told to the service", page() is None and svc["posts"][-1] == "/api/telemetry?on=0", svc["posts"][-3:])
+        wait(2)
+        check("and it does not ask again", page() is None)
+        def open_page():                                    # at its end, where these settings are
+            tap_item("settingsIcon")
+            rows = named("settingsList")
+            rows.setProperty("contentY", max(0, rows.property("contentHeight") - rows.height()))
+            wait(0.2)
+        open_page()
+        tap("Share hardware info")
+        check("switching it on in the settings asks first", page() is not None and svc["telemetry"]["on"] is False)
+        tap("Share")
+        wait(2)
+        check("a yes is told to the service", svc["posts"][-1] == "/api/telemetry?on=1" and page() is None, svc["posts"][-3:])
+        open_page()
+        check("the settings say that it was sent", any("Sent for this version." in t for t in texts(plane)))
+        picture("share-settings")
+        tap("Show")
+        check("the report can be looked at later, without a question", there("Close") and not there("Share") and not there("No thanks") and json.loads(named("telemetryText").property("text")) == json.loads(REPORT))
+        tap("Close")
+        open_page()
+        tap("Share hardware info")
+        wait(0.5)
+        check("one tap switches it off", svc["posts"][-1] == "/api/telemetry?on=0", svc["posts"][-3:])
+        tap("Close")
+
+        # the place on the home screen
+        plane.setProperty("layoutState", 3)
+        for k, v in dict(safeX=8, safeY=499, safeWidth=748, safeHeight=397, touchY=499).items():
+            plane.setProperty(k, v)
+        wait(0.5)
+        store.setProperty("shareAsked", False)
+        svc["telemetry"] = {"preview": True, "asked": False, "on": False, "state": "", "report": ""}
+        wait(2)
+        check("home screen: the question fits, with its buttons", page() is not None and inside(499, 880, "See what is sent", "No thanks", "Share"))
+        check("home screen: a build that sends nothing says so", any("sends nothing yet" in t for t in texts(page())))
+        check("home screen: its text can be scrolled", flick().height() > 100 and flick().property("contentHeight") > flick().height(), (flick().height(), flick().property("contentHeight")))
+        picture("small-share")
+        flick().setProperty("contentY", flick().property("contentHeight") - flick().height())
+        wait(0.2)
+        picture("small-share-end")
+        tap("See what is sent")
+        picture("small-share-report")
+        tap("No thanks")
+        for k in ("safeX", "safeY", "safeWidth", "safeHeight", "touchY"):
+            plane.setProperty(k, 0)
+        svc["telemetry"] = None
+        wait(2)
+
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks)))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself

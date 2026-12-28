@@ -13,6 +13,8 @@ Rectangle {
     color: M.scrim
     signal channelAsked()
     signal logDaysAsked()
+    signal shareAsked()
+    signal reportAsked()
     function open() { visible = true; flick.contentY = 0 }
 
     MouseArea { anchors.fill: parent; onClicked: settings.visible = false }
@@ -119,6 +121,29 @@ Rectangle {
                     about: "Tap an app to see its size, IHU versions, ID, package address and more."
                     on: store.details; active: store.online
                     onClicked: store.act("/api/details?on=" + (on ? "0" : "1"))
+                }
+                SettingRow {                          // core/store/telemetry.c; switched on only after the question, which says what it is
+                    u: settings.u
+                    width: parent.width
+                    visible: store.telemetry !== null
+                    title: "Share hardware info"
+                    about: "About this IHU and car, once for each version. Never the VIN or your location."
+                           + (store.telemetry && store.telemetry.preview ? " This test version sends nothing yet." : store.telemetry && store.telemetry.on && store.telemetry.state === "sent" ? " Sent for this version." : "")
+                    on: store.telemetry !== null && store.telemetry.on; active: store.online
+                    onClicked: {
+                        if (on) { store.act("/api/telemetry?on=0"); return }
+                        settings.visible = false
+                        settings.shareAsked()
+                    }
+                }
+                SettingRow {
+                    u: settings.u
+                    width: parent.width
+                    visible: store.telemetry !== null
+                    title: "What is shared"
+                    about: "Shows the whole report, word for word."
+                    button: "Show"; active: store.online
+                    onClicked: { settings.visible = false; settings.reportAsked() }
                 }
                 SettingRow {
                     u: settings.u

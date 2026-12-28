@@ -125,6 +125,10 @@ int store_start_selfupdate(u32 version);   /* download the newer Store, or the o
 st_inst *store_installed(u32 id);     /* the record of an app the Store installed, or 0 */
 st_inst *store_conflict(const st_app *a, const char *repo_url);     /* the installed app that has its ID and is another one, or 0 */
 void store_state_json(st_buf *b);
+void telemetry_url(const char *url);                  /* tests: where the report goes, or "preview" */
+void telemetry_wanted(void);                          /* the next refresh is the screen's: after it the report may go out (telemetry.c) */
+const char *telemetry_look(void);                     /* puts the report together, to be shown; 0, or why not */
+const char *telemetry_set(int on);                    /* the user agrees to it, or not; 0, or why not */
 void logs_tick(void);                                 /* deletes the old ones when a new day begins */
 const char *logs_keep(u32 days);                      /* 0, or why not */
 int store_save_logs(char *said, u32 cap);             /* to a USB stick (logs.c); 0: saved, and "said" says where */

@@ -768,7 +768,37 @@ def yes(p, t):
     return 1
 
 
+def fill(*at):
+    """a function of the unit that writes these numbers into the structure it is given"""
+    def f(p, t):
+        for offset, v in at:
+            p.w32(p.arg(0) + offset, v)
+        return 1
+    return f
+
+
+CAR = ["VehicleType", "Engine", "PropulsionType", "Gearbox", "IHULevel", "RadioAmpAndSpeakerSystem", "SteeringWheelPosition", "CombinedInstrument", "HeadUpDisplay", "TelematicModule"]
+
+
+def car_setting(p, t):
+    n = p.names[(p.uc.reg_read(PC) - STUBS) // 4]
+    return 0x5500 + 21 + CAR.index(n[4:n.index("@")])               # only the low byte is the value
+
+
+def car_vin(p, t):
+    p.vin = p.alloc(32)
+    p.uc.mem_write(p.vin, b"YV1ZZTESTKT123456")
+    return p.vin
+
+
+def car_vin_gone(p, t):
+    p.unit.say(p, "the VIN was wiped" if bytes(p.uc.mem_read(p.vin, 17)) == bytes(17) else "THE VIN IS STILL THERE")
+    return p.arg(0)
+
+
 CALLS = {
+    "GetSystemInfo": fill((20, 4), (32, 0x0002000F)), "GlobalMemoryStatus": fill((8, 1024 << 20), (12, 500 << 20)), "GetVersionExW": fill((4, 7), (8, 0), (12, 2864)),
+    "IsProcessorFeaturePresent": lambda p, t: p.arg(0) in (0x80000001, 0x8000001B),
     "LocalAlloc": lambda p, t: p.alloc(p.arg(1), b"\0" if p.arg(0) & 0x40 else b"\xCD"), "LocalFree": lambda p, t: p.give_back(p.arg(0)), "GetTickCount": lambda p, t: p.unit.ticks(),
     "GetLastError": lambda p, t: t.error, "OutputDebugStringW": lambda p, t: p.unit.say(p, p.wstr(p.arg(0)).rstrip()), "GetModuleFileNameW": module_name, "Sleep": lambda p, t: Wait(lambda: None, p.arg(0)),
     "CreateFileW": create_file, "ReadFile": read_file, "WriteFile": write_file, "GetFileSize": file_size, "SetFilePointer": lambda p, t: k32.SetFilePointer(p.arg(0), ctypes.c_long(p.arg(1)), None, p.arg(3)),
@@ -784,6 +814,7 @@ CALLS = {
     "FwpmEngineOpen0": lambda p, t: p.w32(p.arg(4), 77), "FwpmEngineClose0": nothing, "FwpmSubLayerAdd0": nothing, "FwpmFilterAdd0": nothing,
     "??0NString@@QAA@PB_W@Z": nstring, "??0QVariant@@QAA@H@Z": qt_variant}
 STARTS = [
+    ("?GetVINCurrent@", car_vin), ("??1APS_UserDataSetting@", car_vin_gone), *(("?Get%s@APS_" % n, car_setting) for n in CAR),
     ("?NotifyInstall@", lambda p, t: arbiter(p, t, "%d %s %s" % (p.arg(0), p.wstr(p.u32(p.arg(1))), p.wstr(p.u32(p.arg(1) + 8)) if p.u32(p.arg(1) + 8) else ""))),
     ("?RequestActivateQtApplication@", lambda p, t: arbiter(p, t, "3 %s -" % p.wstr(p.u32(p.arg(0))))), ("?GetInstance@", yes), ("??_FIPI_", this), ("?GetQexecId@", lambda p, t: 4),
     ("?SetOnEventCallback@", set_callback), ("?SetOffEventCallback@", yes), ("?RequestStreamConnection@", stream_connection), ("?RequestStreamControl@", stream_control),

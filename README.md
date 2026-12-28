@@ -81,6 +81,7 @@ has the rules and a C file that does it for you.
 * [Where apps write their logs](docs/logging.md): for everyone who makes an app
 * [Updating the app](docs/updating.md)
 * [Updates in the background](docs/background.md)
+* [The hardware report](docs/telemetry.md): what Homebrew sends if you say yes, and what it never sends
 * [Automatic builds and releases](docs/releasing.md)
 * [Technical notes](docs/technical.md): how it works, what is tested and what is still open
 

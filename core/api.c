@@ -31,6 +31,8 @@
  *   POST /api/ask?what=add|install&on=1|0  ask before Discover adds a repository, or before an app is installed, or not
  *   POST /api/auto-add?on=1|0            put the repositories that Discover finds into the list by itself, or not
  *   POST /api/details?on=1|0            tell more about each app in the state (its package's address and SHA-256, its folder), or not
+ *   POST /api/telemetry?on=1|0           the user agrees to the report about the hardware, or not (store/telemetry.c)
+ *   POST /api/telemetry/look             puts that report together: "telemetry" in the state shows it. Nothing is sent by this
  *   POST /api/logs/keep?days=N           delete the logs in the shared folder after so many days; 0: never
  *   POST /api/logs/save                  copy the logs to a USB stick; the answer's "said" says where
  *   POST /api/autostart?id=0x...         the app that is opened after the unit starts; 0: none
@@ -154,7 +156,9 @@ static void handle(int s)
   }
   else if (!post) { status = 404; result(&out, "Unknown address."); }
   else if (st_eq(path, "/api/refresh")) {
-    int bad = store_start_refresh(!query(q, "auto", arg, sizeof arg));
+    int bad;
+    telemetry_wanted();
+    bad = store_start_refresh(!query(q, "auto", arg, sizeof arg));
     if (!bad) auto_look();
     result(&out, bad ? "Another job is running." : 0);
   }
@@ -222,7 +226,11 @@ static void handle(int s)
   } else if (st_eq(path, "/api/auto-add")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, auto_set(v != 0));
-  } else if (st_eq(path, "/api/details")) {
+  } else if (st_eq(path, "/api/telemetry")) {
+    if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
+    else result(&out, telemetry_set(v != 0));
+  } else if (st_eq(path, "/api/telemetry/look")) result(&out, telemetry_look());
+  else if (st_eq(path, "/api/details")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, store_details(v != 0));
   } else if (st_eq(path, "/api/background")) {
