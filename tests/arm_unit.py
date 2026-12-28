@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """A made-up IHU 3.0 or 3.2: runs the very programs that go into the car, on an emulated Cortex-A9 or Cortex-A15.
 
-  python tests/arm_unit.py 3.0 --root <folder> [--port N] [--web N] [--slow]
+  python tests/arm_unit.py 3.0 --root <folder> [--port N] [--web N] [--slow] [--boot]
 
 The unit's own way: the screen's program (build/pkg/SPAppstore.exe) is started, starts the service, and registers the hosts that
 the service wants. The folder stands in for the unit's drives, --port is where the service's 47110 can be reached on this
-PC, --web the local port that plays GitHub and every other server. The self-test runs in here with UNIT=3.0 or UNIT=3.2.
+PC, --web the local port that plays GitHub and every other server. --boot: the unit has just started and starts only the
+service, by itself, as while updates in the background are on; time goes ten times as fast. The self-test runs in here with UNIT=3.0 or UNIT=3.2.
 
 Windows CE, Qt and the HMI are stand-ins written here, so this cannot show that a unit accepts the package. What it does
 show is what ends a program there, and it is strict about it. The program ends with a report ("CRASH") for:
@@ -56,7 +57,8 @@ class Wait:
 
     def __init__(self, try_, ms=FOREVER, late=0):
         self.try_, self.late = try_, late
-        self.end = None if ms == FOREVER else time.monotonic() + ms / 1000
+        self.end = None if ms == FOREVER else time.monotonic() + ms / 1000 / Wait.fast
+    fast = 1                                                # so many times faster do the program's waits and its clock go
 
 
 class Thread:
@@ -814,7 +816,7 @@ class Unit:
                 s[0].emu_stop()
 
     def ticks(self):
-        return int((time.monotonic() - self.t0) * 1000) & INVALID
+        return int((time.monotonic() - self.t0) * 1000 * Wait.fast) & INVALID
 
     def say(self, p, line):
         self.log.append(line)
@@ -951,12 +953,16 @@ def main():
     root = a[a.index("--root") + 1]
     os.makedirs(os.path.join(root, "Windows"), exist_ok=True)
     u = Unit(a[0], root, get("--port", 47110), get("--web", 0), "--slow" in a)
-    screen = u.open_store()
+    boot = "--boot" in a                                    # the unit has just started, and starts the service by itself: there is no screen
+    if boot:
+        Wait.fast = 10
+        u.t0 = time.monotonic() - 70 / Wait.fast
+    screen = u.open_store() if not boot else u.start(STORE + "SPAppstoreService.exe", os.path.join(HERE, "build", "pkg", "SPAppstoreService.exe"), '0x000000c1 0x00000004 "" ""')
     out, crashed = os.path.join(os.path.dirname(u.root), "emulator.json"), 0
     try:
         while u.processes:
             u.run(1)
-            if "show" in screen.qt["told"] and "drawn" not in screen.qt["told"]:
+            if not boot and "show" in screen.qt["told"] and "drawn" not in screen.qt["told"]:
                 screen.qt["told"].append("drawn")
                 u.emit(screen, "frameSwapped()")
             for p in u.processes:

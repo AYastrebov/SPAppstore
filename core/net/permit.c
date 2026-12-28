@@ -10,7 +10,7 @@
 #define ANSWER_MS 25000u                    /* how long the view may take to answer */
 
 static permit_block *g_block;
-static int g_on;
+static int g_on, g_alone;
 static char g_held[256];
 static u32 g_epoch;                         /* the view that holds it */
 
@@ -26,6 +26,9 @@ static int view_alive(void)
   u32 beat = PERMIT_LOAD(g_block->beat);
   return beat && pl_ticks() - beat < VIEW_GONE_MS;
 }
+
+void permit_alone(int on) { g_alone = on; }
+int permit_screen(void) { return g_on && g_block && view_alive(); }
 
 static u32 ask(const char *host)
 {
@@ -43,7 +46,7 @@ int permit_acquire(const char *host, char *why, u32 whycap)
   if (st_len(host) >= sizeof g_held) { st_copy(why, whycap, "the host name is too long"); return -1; }
   for (t = pl_ticks(); !view_alive(); pl_sleep(100)) {
     if (http_stopped()) { g_held[0] = 0; st_copy(why, whycap, "stopped"); return -1; }
-    if (pl_ticks() - t > VIEW_WAIT_MS) {
+    if (g_alone || pl_ticks() - t > VIEW_WAIT_MS) {
       g_held[0] = 0;
       st_copy(why, whycap, "open the Store's screen: the network permit is registered by it");
       pl_log("permit: no screen is running, cannot register %s", host);

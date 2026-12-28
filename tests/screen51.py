@@ -29,11 +29,14 @@ import "@QML@" as Q
 Item {
     id: w; width: @W@; height: @H@
     Q.Store { id: s; anchors.fill: parent }
+    property int clicks: 0
+    MouseArea { anchors.fill: parent; onPressed: w.clicks++; onWheel: {} }         // this window is on somebody's desktop: what they click is not for the Store
     function each(item, f) { for (var i = 0; i < item.children.length; i++) { f(item.children[i]); each(item.children[i], f) } }
     function having(name) { var r = null; each(s, function (c) { if (!r && c[name] !== undefined) r = c }); return r }
     function seen(c) { for (; c && c !== w; c = c.parent) if (!c.visible) return false; return true }
     function button(label) { var r = null; each(s, function (c) { if (c.label === label && c.clicked && seen(c)) r = c }); return r }
-    function tap(label) { var b = button(label); check("there is a button " + label, !!b); if (b) b.clicked() }
+    function tap(label) { var b = button(label); check("there is a button " + label, !!b); if (b) { if (b.pressedButtons !== undefined) b.clicked(null); else b.clicked() } }
+    function text(part) { var r = null; each(s, function (c) { if (typeof c.text === "string" && c.text.indexOf(part) >= 0 && c.wrapMode !== undefined && seen(c)) r = c }); return r }
     function list() { var r = null; each(s, function (c) { if (c.rowX !== undefined && c.sideways !== undefined && seen(c)) r = c }); return r }
     function check(what, ok, more) { console.log((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : "  -> " + more)) }
     function rows(what, n) {
@@ -61,11 +64,20 @@ Item {
         [function () { return read(3) }, function () {
             var r = null; for (var i = 0; i < s.repos.length; i++) if (s.repos[i].branches && s.repos[i].branches.length > 1) r = s.repos[i]
             check("there are branches to choose from", !!r, JSON.stringify(s.repos)); last = having("repo"); if (r) last.open(r) }],
-        [idle, function () { check("the choice of a branch opens", last.visible, ""); last.visible = false; s.tab = "apps" }],
+        [idle, function () { check("the choice of a branch opens", last.visible, last + ", " + clicks + " clicks in the window, " + JSON.stringify(last.repo)); last.visible = false; s.tab = "apps" }],
         [idle, function () { each(s, function (c) { if (c.sourcesAsked) last = c }); last.search("compass") }],
         [idle, function () { rows("a search in the apps", 1); last.search("") }],
-        [idle, function () { rows("the search is over", s.offers.length); last = having("channelAsked"); last.open() }],
-        [idle, function () { check("the settings open", last.visible, ""); last.visible = false; last = having("logsAsked"); last.open() }],
+        [idle, function () { rows("the search is over", s.offers.length); last.filter(false) }],
+        [idle, function () { rows("the filter is off", s.offers.length); last.filter(true) }],
+        [idle, function () { rows("the filter is on again", s.offers.length); last = having("channelAsked"); last.open() }],
+        [idle, function () { check("the settings open", last.visible, ""); last.visible = false; last = having("logsAsked") }],
+        [idle, function () { s.act("/api/details?on=1") }],
+        [function () { return s.details && idle() }, function () { tap("Details of " + s.offers[0].app.name) }],
+        [idle, function () { check("a card opens, with what there is to know", !!text("App ID") && !!text("SHA-256 of the package"), ""); tap("Details of " + s.offers[0].app.name) }],
+        [idle, function () { check("and closes", !text("App ID"), ""); s.act("/api/details?on=0"); s.act("/api/allow?on=1") }],
+        [function () { return !s.details && s.st.allowed && idle() }, function () { s.act("/api/background?on=1") }],
+        [function () { return s.back && s.back.state === "second" && idle() }, function () { check("the test run of updates in the background gets through its first part", s.back.state === "second" && !!text("part 1 went well"), JSON.stringify(s.back)); s.act("/api/background?on=0") }],
+        [function () { return s.back.state === "off" && idle() }, function () { check("and can be switched off", !text("part 1 went well"), ""); last.open() }],
         [idle, function () { check("the info page opens", last.visible, ""); last.visible = false; last = having("files"); last.open() }],
         [idle, function () { check("the USB page opens", last.visible, ""); last.visible = false; check("there are updates", old() > 1, old()); tap("Update all") }],
         [function () { return s.busy || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
@@ -112,7 +124,7 @@ def main():
         options, ca = main.demo = getattr(main, "demo", None) or preview.demo()
         preview.prepare(True, ca)
         preview.demo_installed()
-        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         text = DRIVER.replace("@QML@", "file:///" + os.path.join(HERE, "qml").replace("\\", "/")).replace("@W@", str(SIZES[name][0])).replace("@H@", str(SIZES[name][1]))
         path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % name)
         open(path, "w").write(text)

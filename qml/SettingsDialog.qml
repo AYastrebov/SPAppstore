@@ -64,6 +64,19 @@ Rectangle {
                     button: "Change IHU"; active: store.online
                     onClicked: { settings.visible = false; store.ihuAsk = true }
                 }
+                SettingRow {                          // apps and Homebrew, when the car starts (core/store/background.c)
+                    u: settings.u
+                    width: parent.width
+                    visible: store.back !== null
+                    title: "Update in the background"
+                    about: store.backText()
+                    on: store.back !== null && store.back.state !== "off"; active: store.online
+                    onClicked: {
+                        if (on) { store.act("/api/background?on=0"); return }
+                        settings.visible = false
+                        store.backAsk()
+                    }
+                }
                 SettingRow {
                     u: settings.u
                     width: parent.width
@@ -85,9 +98,18 @@ Rectangle {
                     u: settings.u
                     width: parent.width
                     title: "Ask before installing apps"
-                    about: "Shows a warning before an app is installed or updated on the Apps tab."
+                    about: "Shows a warning at the first app from each repository, every time Homebrew starts."
                     on: store.installAsk; active: store.online
-                    onClicked: store.act("/api/ask?what=install&on=" + (on ? "0" : "1"))
+                    onClicked: { store.trusted = {}; store.act("/api/ask?what=install&on=" + (on ? "0" : "1")) }
+                }
+                SettingRow {
+                    u: settings.u
+                    width: parent.width
+                    visible: settings.s.details !== undefined
+                    title: "Show app details"
+                    about: "Tap an app to see its size, IHU versions, ID, package address and more."
+                    on: store.details; active: store.online
+                    onClicked: store.act("/api/details?on=" + (on ? "0" : "1"))
                 }
                 SettingRow {
                     u: settings.u

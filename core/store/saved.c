@@ -222,6 +222,7 @@ void store_init(void)
   channel_load();
   listed_load();
   discover_load();
+  background_load();
   autostart_load();
   detect_ihu();
   ihu_load_any();

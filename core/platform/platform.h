@@ -33,6 +33,7 @@ int pl_copy_open(const char *from, const char *to);     /* of a file that is bei
 int pl_free_mb(const char *path);                     /* -1 if unknown */
 void *pl_read_all(const char *path, u32 *size, u32 max); /* terminated with a 0 byte */
 int pl_write_all(const char *path, const void *data, u32 n);
+int pl_overwrite(const char *path, const void *data, u32 n);     /* a file that is there, in one write: it is never missing, not even for a moment */
 typedef void (*pl_list_fn)(void *ctx, const char *name, int isdir);
 int pl_list(const char *dir, pl_list_fn fn, void *ctx);
 int pl_written(const char *path, u32 *days, u32 *seconds);      /* when a file was last written to, as pl_now, to the minute; 0 ok */
