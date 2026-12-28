@@ -37,8 +37,15 @@ the steps above: open **Repositories** and press **Install from USB**. The versi
 To find apps, open **Repositories** and press **Discover**: it lists public repositories on GitHub, each with an **Add** button. Touch a repository to see which apps are in it.
 [How to keep yours off that list](docs/repositories.md#being-found-or-not).
 
+**Add repositories automatically**, on the same tab and in the settings, adds everything Discover finds, whenever Homebrew is opened. It is off
+as shipped, and installs nothing. A repository you remove is not added again.
+
+On the **Apps** tab, tap every app you want: they are downloaded and installed one after the other, and each shows how far it is.
 When two or more apps have a newer version, **Update all** on the **Apps** and **Installed** tabs updates them one after the other. You can
 go on using Homebrew meanwhile.
+
+**Update in the background** in the settings does that by itself when the car starts, for Homebrew too. It is off as shipped, begins with a
+test run, switches itself off if anything crashes, and has only run in one car so far, with an IHU 3.2. [How it works](docs/background.md)
 
 If the car says *"a newer version is installed"*, see [Installing onto a real head unit](docs/car-install.md).
 
@@ -73,6 +80,7 @@ has the rules and a C file that does it for you.
 * [Get your app listed by default](https://github.com/aaayd/SPAppstore-Repo#add-your-app): make a pull request to SPAppstore-Repo
 * [Where apps write their logs](docs/logging.md): for everyone who makes an app
 * [Updating the app](docs/updating.md)
+* [Updates in the background](docs/background.md)
 * [Automatic builds and releases](docs/releasing.md)
 * [Technical notes](docs/technical.md): how it works, what is tested and what is still open
 

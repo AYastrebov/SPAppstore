@@ -85,7 +85,7 @@ static const char *do_install(u32 job, const st_app *app, const char *repo_url, 
   rec = store_installed(app->id);
   if (rec) was = *rec;
   pl_unlock();
-  keep = g_arg.from == FROM_USB && updating && !other;
+  keep = (g_arg.from == FROM_USB || background_working()) && updating && !other;
   if (keep) {
     job_phase(job, "keeping", 0);
     if (previous_pack(app->id)) return "The installed version could not be kept to go back to (is the unit's storage full?). Nothing was changed.";
@@ -151,8 +151,8 @@ placed:
     rec->id = app->id;
     rec->version_code = app->version_code;
     /* one app stays one app: a VBF does not say which repository updates it */
-    if (keep) repo_url = was.repo;
-    st_copy(rec->name, sizeof rec->name, keep ? was.name : app->name);
+    if (keep && g_arg.from) repo_url = was.repo;
+    st_copy(rec->name, sizeof rec->name, keep && g_arg.from ? was.name : app->name);
     st_copy(rec->version, sizeof rec->version, app->version);
     st_copy(rec->repo, sizeof rec->repo, repo_url);
     save_installed();

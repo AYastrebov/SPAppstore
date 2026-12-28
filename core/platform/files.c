@@ -229,6 +229,22 @@ void *pl_read_all(const char *path, u32 *size, u32 max)
   return b;
 }
 
+/* For a file the unit cannot do without: a new one put in its place would leave it without one between two renames.
+ * n may not be less than its size, as nothing here can make a file shorter. */
+int pl_overwrite(const char *path, const void *data, u32 n)
+{
+  wchar_t w[MAX_PATH * 2];
+  DWORD put = 0;
+  HANDLE f;
+  int rc = -1;
+  if (!wpath(path, w, MAX_PATH * 2)) return -1;
+  f = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if (f == INVALID_HANDLE_VALUE) return -1;
+  if (GetFileSize(f, 0) <= n && WriteFile(f, data, n, &put, 0) && put == n) rc = FlushFileBuffers(f) ? 0 : -1;
+  CloseHandle(f);
+  return rc;
+}
+
 /* writes to a temporary name first so a power cut cannot leave half a file */
 int pl_write_all(const char *path, const void *data, u32 n)
 {

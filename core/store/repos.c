@@ -11,6 +11,14 @@ static u32 g_edits;                                   /* counts the changes to t
 
 static int stopped(void) { return job_stopped(g_refresh); }
 
+void repos_append(const char *url)
+{
+  memset(&g_st.repos[g_st.nrepos], 0, sizeof(st_repo));
+  st_copy(g_st.repos[g_st.nrepos].url, sizeof g_st.repos[0].url, url);
+  g_st.nrepos++;
+  g_edits++;
+}
+
 int store_repo_add(const char *input, char *err, u32 errcap)
 {
   char url[300];
@@ -24,11 +32,9 @@ int store_repo_add(const char *input, char *err, u32 errcap)
   }
   if (g_st.nrepos >= ST_MAX_REPOS) { pl_unlock(); st_copy(err, errcap, "The repository list is full."); return -1; }
   if (job_busy()) { pl_unlock(); st_copy(err, errcap, "Wait for the current job to finish."); return -1; }
-  memset(&g_st.repos[g_st.nrepos], 0, sizeof(st_repo));
-  st_copy(g_st.repos[g_st.nrepos].url, sizeof g_st.repos[0].url, url);
-  g_st.nrepos++;
-  g_edits++;
+  repos_append(url);
   save_repos();
+  auto_chosen(url);
   pl_unlock();
   pl_log("repository added: %s", url);
   return 0;
@@ -49,16 +55,19 @@ static void drop_listed(st_app *list, u32 *count, u32 idx, int gone)
 
 int store_repo_remove(u32 idx)
 {
+  char url[300];
   u32 i;
   pl_lock();
   if (idx >= g_st.nrepos || job_busy()) { pl_unlock(); return -1; }
-  pl_log("repository removed: %s", g_st.repos[idx].url);
+  st_copy(url, sizeof url, g_st.repos[idx].url);
+  pl_log("repository removed: %s", url);
   for (i = idx; i + 1 < g_st.nrepos; i++) g_st.repos[i] = g_st.repos[i + 1];
   g_st.nrepos--;
   drop_listed(g_st.apps, &g_st.napps, idx, 1);
   drop_listed(g_st.old, &g_st.nold, idx, 1);
   g_edits++;
   save_repos();
+  auto_removed(url);
   pl_unlock();
   return 0;
 }

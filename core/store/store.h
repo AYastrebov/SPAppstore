@@ -9,7 +9,7 @@
 #define ST_SVC_EXE "SPAppstoreService.exe"   /* this program's name in the app folder */
 #define ST_PORT 47110              /* loopback only: the QML view talks to the service here */
 #define ST_STORE_ID 0x000000C1u    /* the Store's own PackageID (see app.conf) */
-#define ST_MAX_REPOS 16
+#define ST_MAX_REPOS 64
 #define ST_MAX_APPS 256
 #define ST_MAX_INSTALLED 128
 #define ST_MAX_OLD 160             /* older versions, of all apps together */
@@ -79,6 +79,8 @@ typedef struct {
   u32 ihu_can;                        /* the same from the hardware alone; the user's choice counts only where this leaves two open */
   int ihu_any;                        /* the user lets apps for other versions in */
   int unasked[ASKS];                  /* what is done without the question first (asks.c) */
+  int auto_add;                       /* what Discover finds goes into the list by itself (autoadd.c) */
+  int details;                        /* the state also says what only few want to know of each app (asks.c) */
   u32 log_days;                       /* after how many days old logs are deleted (logs.c); 0 = never */
   char board[48];                     /* the board revision the unit reports, for people to read */
   int restart_needed;
@@ -94,6 +96,8 @@ typedef struct {
   int update_finish;                  /* it went in the old way: the unit is asked to take it over (selfupdate.c) */
   int unit_started;                   /* the unit started this service, and can close it */
   int quit, relaunch;                 /* end the API loop; then start the service again */
+  int any_cpu;                        /* tests only: programs are not checked */
+  int quick;                          /* tests only: updates in the background wait seconds, not minutes */
   int slow;                           /* PC preview only: take time over each step so the progress can be watched */
 } st_state;
 extern st_state g_st;
@@ -106,12 +110,13 @@ const char *store_repo_branch(u32 idx, const char *branch);     /* look at anoth
 const char *store_set_ihu(const char *version);       /* the user says which one it is; 0, or why not */
 void discover_apps_json(st_buf *b, const char *full);  /* the apps of one that was found */
 const char *ask_set(const char *what, int on);        /* ask before "add" (a repository from Discover) or "install" (an app), or not; 0, or why not */
+const char *store_details(int on);                    /* more about each app in the state, or not; 0, or why not */
 const char *store_ihu_any(int on);                    /* switches the check of apps' IHU versions off or on */
 int store_start_refresh(int all);     /* all: also what hardly changes, the branches and the betas, if it was read today */
 const char *store_cache_clear(void);  /* 0, or why not (cache.c) */
 int store_start_install(u32 repo, u32 id, u32 version, int replace);     /* version: the number of an older one; 0 = the one listed.
                                          replace: also in the place of another app with its ID */
-const char *queue_add(const char *list);      /* "repo:id,repo:id": installs or updates them one by one; 0, or why not (queue.c) */
+const char *queue_add(const char *list, int own);      /* own: begun by background.c; "repo:id,repo:id": installs or updates them one by one; 0, or why not (queue.c) */
 void queue_stop(void);                /* not those that still wait */
 int store_start_uninstall(u32 id);    /* also while a refresh runs, which then goes on unseen */
 void store_finish_update(void);       /* at the start of the service: see selfupdate.c */
@@ -132,6 +137,16 @@ u32 autostart_id(void);                               /* 0 = none */
 const char *autostart_set(u32 id);
 int boot_sync(void);                                  /* the unit starts the service by itself only while an app is chosen */
 
+/* ---- updates without the screen (background.c) ---------------------------- */
+int background_first(void);                           /* the first thing a service does: did the last start end in a crash? */
+void background_load(void);
+void background_tick(void);
+void background_end(void);                            /* the service ends as it should */
+void background_restart(void);                        /* the unit is about to be restarted, as somebody wants */
+const char *background_set(int on);                   /* on: begins with the test run; 0, or why not */
+void background_seen(void);                           /* the user has read why it was switched off */
+const char *background_stick(void);                   /* the recovery stick is plugged in: what it is called, or 0 */
+
 /* ---- pictures of the apps (icons.c) ---------------------------------------- */
 #define ST_ICON_MAX (1024u * 1024u)
 void icons_known(st_app *list, u32 n);                /* sets has_icon */
@@ -148,6 +163,8 @@ const char *usb_install(u32 look, u32 k, int replace);           /* file k of th
 u8 *usb_icon(u32 look, u32 k, u32 *n);
 
 /* ---- repositories others have published (discover.c) -------------------------- */
+const char *auto_set(int on);                         /* adds what is found to the list by itself, or not (autoadd.c); 0, or why not */
+void auto_look(void);                                 /* the screen reads the repositories: looks for new ones too, if that is on */
 const char *discover_look(int again);                 /* searches in the background; again: also if that was a short while ago. 0, or why not */
 
 /* ---- going back to the version before (previous.c) -------------------------- */

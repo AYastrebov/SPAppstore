@@ -48,6 +48,12 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["any"] = self.path.endswith("1")
         if self.path.startswith("/api/ask?"):
             svc["ask-install" if "what=install" in self.path else "ask"] = self.path.endswith("1")
+        if self.path.startswith("/api/background"):
+            svc["background"] = dict(state="first" if self.path.endswith("on=1") else "off", running=True, step="Reading the repositories", note="", off="", last="", stick="")
+        if self.path.startswith("/api/auto-add"):
+            svc["auto-add"] = self.path.endswith("1")
+        if self.path.startswith("/api/details"):
+            svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/logs/keep?days="):
             svc["log-days"] = int(self.path.split("=")[1])
         if self.path == "/api/cache/clear":
@@ -99,7 +105,7 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -383,6 +389,26 @@ def main():
         check("the page has every way to get apps, and the list below them", max(p.y() for _, p in xs[:3]) < xs[3][1].y() < xs[4][1].y() == xs[5][1].y() == xs[6][1].y() and
               all(0 < p.x() < 768 for _, p in xs), xs)
         picture("repos-new")
+        both = "Add repositories automatically"
+        def switches(item):
+            return ([item] if item.property("label") == both else []) + [x for c in item.childItems() if c.isVisible() for x in switches(c)]
+        auto = lambda: [i.property("on") for i in switches(plane)]
+        check("repositories are not added automatically unless the user wants it", auto() == [False], auto())
+        check("the switch for that is on the card, under Discover", xs[0][1].y() + 40 < button(both)[1].y() < xs[1][1].y() - 40 and button(both)[1].x() < 748, (xs[0], button(both), xs[1]))
+        tap(both)
+        wait(0.6)
+        check("a tap switches it on", "/api/auto-add?on=1" in svc["posts"] and auto() == [True], (svc["posts"][-3:], auto()))
+        picture("repos-auto")
+        tap_item("settingsIcon")
+        wait(0.3)
+        check("the settings have the same switch", auto() == [True, True] and any("One you remove stays away" in t for t in texts(plane)), auto())
+        picture("settings-auto")
+        i = switches(named("settingsPage"))[0]
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint())
+        wait(0.6)
+        check("which switches it off again", svc["posts"][-1] == "/api/auto-add?on=0" and auto() == [False, False], (svc["posts"][-3:], auto()))
+        tap("Close")
+        svc["posts"][:] = [p for p in svc["posts"] if "auto-add" not in p]
         check("nothing is searched before Discover is opened", not [p for p in svc["posts"] if "discover" in p], svc["posts"])
         svc["finds"] = dict(quiet, looking=True)
         tap("Discover")
@@ -526,6 +552,18 @@ def main():
         wait(0.5)
 
     # ---- searching the apps, and the same app in several repositories
+    def variant(v):
+        return v.toVariant() if hasattr(v, "toVariant") else v
+
+    def listed():
+        """the names of all apps in the list, also of those further down, in its order"""
+        todo = [plane]
+        while todo:
+            i = todo.pop()
+            if i.property("supportedOnly") is not None:
+                return [o["app"]["name"] for o in variant(i.property("shown"))]
+            todo += i.childItems()
+
     def app_checks():
         def app(repo, n, name, code, state="available", **more):
             return dict({"repo": repo, "id": "0x%08X" % n, "size": 5000, "versionCode": code, "state": state, "name": name, "version": "%d.0" % code, "summary": "What it does", "author": "",
@@ -596,6 +634,79 @@ def main():
         tap("Clear search")
         check("the cross brings all of them back", len(rows()) == 4, rows())
 
+        # ---- the filter: at first only what can be installed on this unit
+        before = svc["apps"]
+        svc["apps"] = [app(0, 20, "Old radar", 1, supported=False, madeFor=False, ihu="3.0", author="Ann"), app(0, 21, "Kept", 2, "update", supported=False, madeFor=False, ihu="3.0"),
+                                app(1, 22, "An app with a name that is much too long for the card it is on", 1, author="Somebody with a rather long name as well", version="10.20.30-beta-with-a-long-tail", ihu="3.0, 3.1, 3.2", summary="A summary that goes on for longer than the two lines there are, so that its end has to be cut off somewhere around here, and not run into the button")] + before
+        wait(2)
+        names = listed()
+        check("an app that is not for this IHU is left out at first", "Old radar" not in names and "Radio" in names, names)
+        check("but not one that is installed", "Kept" in names, names)
+        check("the card says who made the app, and its version", {"Zoe Zimmer", "5.0"} <= set(texts(plane)), texts(plane))
+        picture("apps-cards")
+
+        # ---- the card says little, unless the settings ask for more
+        check("a card says neither the size nor an IHU version that is this car's", not [x for x in texts(plane) if "kB" in x or "MB" in x or "IHU 3.0, 3.1" in x], texts(plane))
+        check("a card cannot be opened as long as the settings do not ask for it", not [x for x in labels(plane) if x.startswith("Details of")])
+        svc["details"] = True
+        svc["apps"][2].update(url="https://x.example/packages/long-name-of-a-package-1.0.zip", sha256="ab" * 32, folder="", versions=[{"version": "0.9", "versionCode": 9, "size": 1, "supported": True}], summary="A summary that goes on for longer than the two lines there are, so that its end has to be cut off, and can only be read where the card is opened. This is its very end.")
+        wait(2)
+        name = svc["apps"][2]["name"]
+        opened = lambda: [x for x in texts(plane) if x == "SHA-256 of the package"]
+        check("with details on, every card can be opened", there("Details of " + name) and not opened(), labels(plane))
+        tap("Details of " + name)
+        wait(0.6)
+        t = texts(plane)
+        check("an open card says all there is to know", {"Download size", "Made for", "App ID", "Repository", "Older versions", "0.9", "ab" * 32, "https://x.example/packages/long-name-of-a-package-1.0.zip", "No"} <= set(t) and
+              any(x.endswith("This is its very end.") for x in t), t)
+        check("what is not known is left out", "Folder on the unit" not in t, t)
+        picture("apps-details")
+        tap("Details of " + name)
+        wait(0.6)
+        tap("Details of weather")
+        wait(0.6)
+        tap("Details of " + name)
+        wait(0.6)
+        check("one card is open at a time", len(opened()) == 1 and "ab" * 32 in texts(plane), texts(plane))
+        tap("Details of " + name)
+        wait(0.6)
+        check("a second tap closes it", not opened(), texts(plane))
+        svc["installed"] = [have(0xABC3, "Radio", 1, "bob/apps")]
+        svc["installed"][0]["folder"] = "\\HDD3\\Qt\\0x0000ABC3"
+        wait(2)
+        tap("Installed")
+        tap("Details of Radio")
+        wait(0.6)
+        t = texts(plane)
+        check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "Starts with the car", "J\u00fcrgen"} <= set(t), t)
+        picture("installed-details")
+        svc.update(details=False, installed=[])
+        wait(2)
+        check("switched off, an open card closes", not opened() and not [x for x in labels(plane) if x.startswith("Details of")], texts(plane))
+        tap("Apps")
+        tap("Search")
+        for c in "radar":
+            tap(c)
+        check("while typing it says that one more is hidden", "Nothing matches so far. 1 app not supported on this IHU is hidden." in texts(plane), texts(plane))
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, lowest("Search"))
+        wait(0.3)
+        check("a search that finds only such an app says how to see it", rows() == [] and any(t.startswith('No supported app matches "radar". 1 app is hidden') for t in texts(plane)), texts(plane))
+        picture("apps-hidden")
+        tap("Supported apps only")
+        check("a tap on the filter shows it, greyed out", [r[0] for r in rows()] == ["Old radar"] and there("Not supported"), rows())
+        tap("Clear search")
+        picture("apps-all")
+        check("then all of them are listed: what cannot be used here after the others, what is installed last", listed()[-2:] == ["Old radar", "Kept"] and len(listed()) == 7, listed())
+        tap("Supported apps only")
+        check("and another tap hides it again", "Old radar" not in listed(), listed())
+        svc["installed"] = [have(30, "Has it", 1, "ann/apps"), have(31, "Newer", 1, "ann/apps")]
+        svc["apps"] = [app(0, 30, "Has it", 1, "installed"), app(0, 32, "One", 1), app(1, 31, "Newer", 2, "update"), app(1, 33, "Two", 1)]
+        wait(2)
+        check("updates come first, installed apps last", listed() == ["Newer", "One", "Two", "Has it"] and [r[0] for r in rows()] == listed(), (listed(), rows()))
+        picture("apps-order")
+        svc["installed"], svc["apps"] = [], before
+        wait(2)
+
         # ---- which repository
         tap("Repositories of weather")
         check("the chip lists the repositories, with the version each has", there("ann/apps  (2.0)") and there("bob/apps  (5.0)") and there("eve/apps  (not for this IHU)"), labels(plane))
@@ -609,7 +720,7 @@ def main():
         tap("ann/apps  (2.0)")
         check("then comes the usual question", "Install Weather 2.0?" in texts(plane) and any("From: ann/apps" in t for t in texts(plane)), texts(plane))
         tap("Yes")
-        check("and it comes from the chosen one", installs() == ["/api/install?repo=0&id=0x00000001"], installs())
+        check("and it comes from the chosen one", installs() == ["/api/queue?apps=0:0x00000001"], installs())
         done()
 
         # ---- different apps with one ID
@@ -629,7 +740,7 @@ def main():
         svc["apps"] = [app(0, 1, "Weather", 2, "installed"), app(1, 1, "Weather", 5, "update"), app(1, 3, "Radio", 1)]
         svc["ask-install"] = False
         wait(2)
-        check("a higher number in another repository is no update", rows()[0] == ("Weather", 0, "installed") and not there("Update") and there("Installed") and "From ann/apps" in texts(plane), (rows(), texts(plane)))
+        check("a higher number in another repository is no update", ("Weather", 0, "installed") in rows() and not there("Update") and there("Installed") and "From ann/apps" in texts(plane), (rows(), texts(plane)))
         picture("apps-from")
         n = len(installs())
         tap("Repositories of Weather")
@@ -746,18 +857,26 @@ def main():
         rows = lists[0]
         rows.setProperty("contentY", rows.property("originY") + 900)
         wait(0.4)
-        y = rows.property("contentY")
+        def reading():
+            """the first app that is seen whole, and where it is"""
+            top = rows.mapToScene(QPointF(0, 0)).y()
+            return min(x for x in ((c.mapToScene(QPointF(0, 0)).y(), variant(c.property("app"))["name"]) for c in rows.property("contentItem").childItems()
+                                   if c.isVisible() and c.property("app") is not None) if x[0] >= top)
+        y = reading()
         svc["queue"][0]["state"], svc["queue"][1]["state"] = "done", "running"
         svc["job-app"] = "Radio <b>"
+        order = listed()
         svc["apps"] = [app(0, 1, "Weather", 2, "installed")] + svc["apps"][1:]
         wait(1.5)
-        check("the list stays where it is when an app is done", abs(rows.property("contentY") - y) < 2 and y > 800 and "2 of 3" in texts(plane), (y, rows.property("contentY"), texts(plane)))
+        check("the list stays where it is when an app is done", reading()[1] == y[1] and abs(reading()[0] - y[0]) < 2 and rows.property("contentY") - rows.property("originY") > 500 and "2 of 3" in texts(plane), (y, reading()))
+        check("and no app changes its place while others are on their way: a tap must not hit another one", listed() == order and order[0] == "Weather", listed())
         n = len(queued())
-        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, all_of("Install")[1])
-        wait(0.3)
-        tap("Yes")
-        wait(1)
-        check("another app can be added", len(queued()) == n + 1 and queued()[-1].startswith("/api/queue?apps=0:0x000000") and not dialog.isVisible(), queued())
+        spots = [p for p in all_of("Install") if 430 < p.y() < 780][:3]
+        for p in spots:
+            QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, p)
+            wait(0.15)
+        wait(0.8)
+        check("others can be added with a tap each, without a question", len(spots) > 1 and len(set(queued()[n:])) == len(spots) and all(q.startswith("/api/queue?apps=0:0x000000") for q in queued()[n:]) and not there("Yes") and not dialog.isVisible(), queued())
         store.setProperty("tab", "installed")             # an app's button, which may be out of sight, says "Installed" too
         wait(0.3)
         n = len(svc["posts"])
@@ -778,6 +897,7 @@ def main():
         tap("Close")
         wait(0.5)
         check("then it is gone", named("jobBanner") is None, texts(plane))
+        check("and the app that is done has moved to the end, below those that can be installed", listed()[-1] == "Weather" and len(listed()) == 19, listed())
 
         # ---- one app, and all well
         svc["queue"] = [entry(2, "Radio <b>", "running")]
@@ -788,9 +908,7 @@ def main():
         rows.setProperty("contentY", rows.property("originY"))
         wait(0.3)
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, all_of("Update")[0])
-        wait(0.3)
-        tap("Yes")
-        wait(1.2)
+        wait(1.5)
         t = texts(plane)
         check("one update goes in the banner too, without a count", {"Updating Radio <b>", "The unit is installing it"} <= set(t) and not [x for x in t if " of " in x] and not there("Leave the rest"), t)
         svc["queue"][0].update(state="done")
@@ -801,11 +919,64 @@ def main():
         wait(8)
         check("which goes by itself", named("jobBanner") is None, texts(plane))
 
+        # ---- several installed with a tap each: what is seen on the apps themselves
+        def rings():
+            todo, out = [plane], []
+            while todo:
+                i = todo.pop()
+                todo += [c for c in i.childItems() if c.isVisible()]
+                if i.property("turning") is not None and i.property("step") is not None:
+                    out.append((i.mapToScene(QPointF(0, 0)).y(), i.property("label"), i.property("step"), [t for t in texts(i)]))
+            return [x[1:] for x in sorted(out)]
+        save = svc["apps"], svc["installed"], svc["queue"]
+        svc["apps"], svc["installed"], svc["queue"] = others[:6], [], []
+        store.setProperty("trusted", {})
+        wait(7)
+        order = listed()
+        spots = all_of("Install")[:3]
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spots[0])
+        wait(0.3)
+        check("the first app from a repository comes with the warning", any("Install only from sources you trust" in t for t in texts(plane)) and any("a tap is enough" in t for t in texts(plane)), texts(plane))
+        picture("tap-first")
+        svc["queue"] = [entry(20, "App 00", "running", update=False)]
+        svc.update({"phase": "starting", "job-app": "App 00", "job-done": 0, "job-total": 0})
+        tap("Yes")
+        wait(0.7)
+        check("a start without a size only runs round", rings() == [("Installing", 0, [])], rings())
+        picture("tap-start")
+        now = all_of("Install")
+        check("the buttons of the others have not moved", now[:2] == spots[1:], (spots, now))
+        for n, p in ((21, spots[1]), (22, spots[2])):
+            QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, p)
+            svc["queue"].append(entry(n, "App %02d" % (n - 20), "waiting", update=False))
+            wait(0.1)
+        svc.update({"phase": "downloading", "job-done": 420000, "job-total": 1000000})
+        wait(1.6)
+        check("the next ones wait, without a question", queued()[-2:] == ["/api/queue?apps=0:0x00000015", "/api/queue?apps=0:0x00000016"] and not there("Yes") and [r[0] for r in rings()] == ["Installing", "Waiting", "Waiting"], (queued()[-3:], rings()))
+        check("the ring shows how much is downloaded", rings()[0][1:] == (26, ["42%"]), rings())
+        picture("tap-several")
+        svc["queue"][0]["state"], svc["queue"][1]["state"] = "done", "running"
+        svc["apps"] = [app(0, 20, "App 00", 1, "installed")] + others[1:6]
+        svc.update({"job-app": "App 01", "job-done": 990000})
+        wait(1.6)
+        check("one that is done has its tick, in its place", listed() == order and [r[0] for r in rings()] == ["Installing", "Waiting"], (listed(), rings()))
+        picture("tap-next")
+        svc["queue"][1]["state"] = svc["queue"][2]["state"] = "done"
+        svc["apps"] = [app(0, 20 + i, "App %02d" % i, 1, "installed") for i in range(3)] + others[3:6]
+        svc["until"] = 0
+        wait(1.6)
+        check("at the end it says so, and they are still in their place", "3 apps installed" in texts(plane) and listed() == order and not rings(), (texts(plane), listed()))
+        wait(7)
+        check("a while later they are at the end of the list", listed() == order[3:] + order[:3], listed())
+        svc["apps"], svc["installed"], svc["queue"] = save
+        store.setProperty("outcome", None)
+        wait(2)
+
         # ---- the place on the home screen
         for k, v in (("safeX", 8), ("safeY", 320), ("safeWidth", 748), ("safeHeight", 576), ("touchY", 499)):
             plane.setProperty(k, v)
         wait(2)
-        check("home screen: the card and an app fit", 499 < button("Update all")[1].y() < all_of("Installed")[1].y() < button("Full screen")[1].y() - 40, (all_of("Installed"), button("Update all")))
+        check("home screen: the card and an app fit", 499 < button("Update all")[1].y() < all_of("Update")[0].y() < button("Full screen")[1].y() - 40, (all_of("Update"), button("Update all")))
         picture("small-updates")
         svc["queue"] = [entry(2, "Radio <b>", "running"), entry(5, "Trip", "waiting")]
         svc.update({"phase": "unpacking", "job-app": "Radio <b>"})
@@ -860,7 +1031,47 @@ def main():
         check("the switch for the IHU checks goes on and off", flip() is True and flip() is False, svc["posts"])
         flip()
         picture("override")
+        # ---- updates without the screen
+        blank = {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}
+        about = lambda: [x for x in texts(plane) if x.startswith(("Updates apps and Homebrew", "The test did not", "On."))]
+        check("updates in the background are off at first, and say that a test comes first", len(about()) == 1 and "A test run comes first" in about()[0], texts(plane))
+        tap("Update in the background")
+        wait(0.3)
+        check("switching them on asks first, and says what happens", "Update in the background?" in texts(plane) and any("installs nothing" in x and "homebrew_recovery" in x for x in texts(plane)) and
+              not [p for p in svc["posts"] if "background" in p], texts(plane))
+        picture("background-ask")
+        tap("Start test")
+        wait(2)
+        check("then the test begins", "/api/background?on=1" in svc["posts"])
+        tap_item("settingsIcon")
+        wait(0.3)
+        silent = lambda: not any("est run" in x or "part 1" in x or "in the background" in x for x in texts(plane))
+        check("the settings say that it is on, and nothing of the test's steps", about() == ["On. Updates begin after the car has been off and starts again."], about())
         tap("Close")
+        svc["background"] = dict(blank, state="second")
+        wait(2)
+        check("the page says nothing while the test goes well", silent(), texts(plane))
+        svc["background"] = dict(blank, state="second", step="Running for another minute")
+        wait(2)
+        check("nor while its second part runs", silent(), texts(plane))
+        svc["background"] = dict(blank, state="second", note="No connection at the last start: no answer")
+        tap_item("settingsIcon")
+        wait(2)
+        picture("background-settings")
+        tap("Close")
+        check("when the test did not get through, the page says so and why", any("did not get through" in x and "no answer" in x for x in texts(plane)), texts(plane))
+        picture("background-failed")
+        svc["background"] = dict(blank, state="on")
+        wait(2)
+        check("nothing of it is on the page while all is well", not any("Test run" in x or "in the background" in x for x in texts(plane)), texts(plane))
+        svc["background"] = dict(blank, off="The unit was switched off, or something crashed, during this step: Updating Radio. To be safe nothing of Homebrew starts with the car any more.")
+        wait(2)
+        check("when a crash switched them off, the page says so and why", any(x.startswith("Updates in the background are off.") and "Updating Radio" in x for x in texts(plane)), texts(plane))
+        picture("background-off")
+        tap("OK")
+        check("until it was read", "/api/background/seen" in svc["posts"])
+        svc["background"] = dict(blank)
+        wait(2)
         tap("Install")
         seen = texts(plane)
         check("with it on, an app for another IHU can be chosen, with a warning", any("not made for your IHU 3.2" in t for t in seen), seen)
@@ -882,7 +1093,7 @@ def main():
         box.setProperty("visible", False)
         n = len(svc["posts"])
         tap("Install")
-        check("after that Install installs at once, and shows how far it is", not there("Yes") and [p for p in svc["posts"][n:] if p.startswith("/api/install?")] and box.isVisible(), svc["posts"][n:])
+        check("after that Install installs at once, without a dialog", not there("Yes") and [p for p in svc["posts"][n:] if p.startswith("/api/queue?")] and not box.isVisible(), svc["posts"][n:])
         wait(2)
         box.setProperty("visible", False)
         for state, more, why in (("conflict", False, "replaces another app"), ("available", True, "is not made for the IHU")):
@@ -897,6 +1108,12 @@ def main():
         tap("Ask before installing apps")
         wait(0.5)
         check("the settings have a switch for it", svc["ask-install"] and svc.get("ask", True))
+        def below():                                    # there are more lines than fit
+            f = named("settingsList")
+            f.setProperty("contentY", max(0, f.property("contentHeight") - f.height()))
+            wait(0.2)
+
+        below()
         n = len(svc["posts"])
         tap("Clear")
         check("clearing the cache asks first, and says what stays", "Clear cache and logs?" in texts(plane) and any("logs of homebrew apps on the unit are deleted for good" in t for t in texts(plane)) and any("Your repositories, installed apps and settings stay." in t for t in texts(plane)) and svc["posts"][n:] == [], texts(plane))
@@ -906,6 +1123,7 @@ def main():
         check("then it clears it, and reads everything again", [p for p in svc["posts"][n:] if "cache" in p or "refresh" in p] == ["/api/cache/clear", "/api/refresh"], svc["posts"][n:])
         wait(2)
         tap_item("settingsIcon")
+        below()
         picture("settings-cache")
         tap("30 days")
         check("how long logs are kept is chosen from a list, with the choice marked", named("logDaysPage") is not None and there("After 1 day") and there("After 30 days") and there("Never"), texts(plane))
@@ -915,6 +1133,7 @@ def main():
         wait(2)
         check("and the choice is kept", svc["posts"][n:] == ["/api/logs/keep?days=7"] and named("logDaysPage") is None, svc["posts"][n:])
         tap_item("settingsIcon")
+        below()
         check("the settings show it", there("7 days"), texts(plane))
         tap("7 days")
         tap("Never")
@@ -975,7 +1194,7 @@ def main():
         tap("Apps")
         wait(2)
         confirm = [c for c in store.childItems() if c.property("doing") is not None][0]
-        mid = QPoint(300, 600)
+        mid = QPoint(300, 720)                              # on the list of every tab
         seen = [swipe(mid, (-250, 10)), swipe(mid, (-250, -10)), swipe(mid, (-250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0))]
         check("swiping left and right goes through the tabs and stops at the ends", seen == ["installed", "repos", "repos", "installed", "apps", "apps"], seen)
         lists = [c for c in plane.findChildren(QQuickItem) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None]
@@ -1221,9 +1440,29 @@ def main():
         wait(2.5)
         check("and on again: it is read", "/api/repo/switch?index=0&on=1" in svc["posts"] and looks() == n + 1 and "Switch off a/b" in labels(plane), labels(plane))
 
-        # ---- the banner while the repositories are read
+        # ---- a long list stays where it is when one of them is switched off or on
         def repo(i, name, on=True):
             return {"index": i, "on": on, "apps": 1, "loaded": True, "url": "u%d" % i, "label": "a/r%d" % i, "name": name, "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""}
+        svc["repos"] = [repo(i, "Repository %d" % i) for i in range(14)]
+        wait(2)
+        long_list = [c for c in plane.findChildren(QQuickItem) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None][0]
+        check("fourteen repositories are listed", long_list.property("count") == 14, long_list.property("count"))
+        for where, y in (("far down", 700), ("at the end", 99999), ("less than one row down", 60)):
+            end = long_list.property("originY") + long_list.property("contentHeight") - long_list.height()
+            long_list.setProperty("contentY", min(long_list.property("originY") + y, end))
+            wait(0.3)
+            at, i = long_list.property("contentY") - long_list.property("originY"), {700: 7, 99999: 12, 60: 1}[y]
+            moved = []
+            for on in (False, True):
+                svc["repos"] = [dict(r, on=on) if r["index"] == i else r for r in svc["repos"]]
+                for _ in range(8):
+                    wait(0.25)
+                    moved.append(round(long_list.property("contentY") - long_list.property("originY") - at))
+                check("%s: repository %d is now %s" % (where, i, "on" if on else "off"), (("Switch off " if on else "Switch on ") + "a/r%d" % i) in labels(plane), labels(plane))
+            check("%s: the list stays where it is" % where, at > 50 and all(abs(m) < 2 for m in moved), (at, moved))
+        long_list.setProperty("contentY", long_list.property("originY"))
+
+        # ---- the banner while the repositories are read
         def hidden(name, item):
             """the item with this name, also when it is not shown"""
             found = [item] if item.objectName() == name else []
@@ -1316,7 +1555,7 @@ def main():
         svc["can"] = "3.1, 3.2"
         wait(2)
         tap_item("settingsIcon")
-        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Override IHU checks", "Ask before adding repositories", "Ask before installing apps")]
+        ys = [button(b)[1].y() for b in ("Close", "Change", "Change IHU", "Update in the background", "Override IHU checks", "Add repositories automatically")]
         check("home screen: the settings fit, with every line there can be", ys == sorted(ys) and 499 < ys[0] and ys[-1] < 866 and
               named("settingsPage") and [x for x in texts(plane) if x == "Settings"], ys)
         picture("small-settings")
@@ -1342,6 +1581,7 @@ def main():
         p = button("Save to USB")[1].y()
         check("home screen: the logs can be saved", 499 < p < 880, p)
         diag.setProperty("visible", False)
+        store.setProperty("trusted", {})
         tap("Install")
         picture("small-confirm")
         check("home screen: a question fits", 499 < button("Yes")[1].y() < 880)
@@ -1362,6 +1602,7 @@ def main():
     checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks)))
     for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "retry")):
         if i:
+            store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself
         checks[name]()
     check("the QML gives no warnings", not warnings, warnings)

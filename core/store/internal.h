@@ -85,6 +85,21 @@ const char *get_package(u32 job, const st_app *app, pkg_info *info, char *err, u
 #define HANDOFF_DIR "\\HDD3\\homebrew\\Store"               /* the Store's files outside its own folder */
 int pack_app(const char *zip, const char *base, const char *over);     /* an app folder as a package; over: the Store itself, with these files on top */
 
+/* cpu.c */
+const char *cpu_check(const char *dir, const char *view, char *err, u32 cap);
+
+/* background.c */
+int background_working(void);                                  /* the job that runs now was begun by it: nobody is watching */
+const char *background_before(u32 id, const char *name);       /* around each app of its queue: 0, or why it is not to be done */
+void background_after(u32 id, const char *why);
+void background_handover(void);                                /* another version of the Store takes over: no crash either */
+int background_boots(void);                                    /* the unit is to start the service by itself for it */
+void background_json(st_buf *b);                               /* with the lock held */
+
+/* autostart.c */
+int boot_line(const char *path, int on);
+void manifest_back(const char *path);
+
 /* where an installation comes from, if not from a repository */
 #define FROM_USB 1
 #define FROM_KEPT 2
@@ -104,7 +119,19 @@ typedef struct { char names[4][24]; u32 n; } sticks_t;         /* the USB sticks
 void sticks_find(sticks_t *s);
 void usb_json(st_buf *b);
 
+/* repos.c */
+void repos_append(const char *url);                            /* with the lock held, and only while there is room */
+
+/* autoadd.c */
+void auto_load(void);
+void auto_add(void);                                           /* what was found, if that is on; waits for the job that runs */
+int auto_is(const char *url);                                  /* these three with the lock held: was it added by itself */
+void auto_chosen(const char *url);                             /* the user adds it */
+void auto_removed(const char *url);                            /* the user has removed it: it is not added by itself again */
+
 /* discover.c */
+int discover_looks(void);
+int discover_name(u32 i, char *full, u32 cap);                 /* with the lock held: "user/repo" of the i-th one; 0: there is none, or the last look failed */
 void asks_load(void);
 int index_app(js_node *n, const char *base, st_app *a);        /* one entry of an index; 0: it cannot be installed */
 void discover_json(st_buf *b);

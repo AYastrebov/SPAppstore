@@ -125,13 +125,20 @@ a GitHub repository as `user/repo`, or a web address such as `example.org/apps`.
 the repository straight away. An address that fails is listed with the reason
 and an *Edit* button. Only HTTPS is accepted.
 
-**Finding some.** *Discover* asks gitgrep.com which public GitHub repositories have a `spappstore.json` at the top level, then
-reads that file of each one and shows those that can be read, have apps and do not say `"discoverable": false`
-(`core/store/discover.c`; [repositories.md](repositories.md#being-found-or-not)). It asks only when the page is opened, and at
+**Finding some.** *Discover* asks gitgrep.com which public GitHub repositories have a `spappstore.json` at the top level, and GitHub's
+search which ones speak of `spappstore` or `sensus ihu`, as neither knows them all. In December 2026 that gave 15 to show instead of 7. If one does
+not answer, the others have to do. GitHub allows ten searches a minute for each address on the internet. Then it reads that file of each one and shows those that can be read, have apps and do not say `"discoverable": false`
+(`core/store/discover.c`; [repositories.md](repositories.md#being-found-or-not)). It asks only when the page is opened, or as below, and at
 most every ten minutes unless told to. It asks before it adds one, until
 *Don't show again* is ticked; installing an app works the same way. The files `add-unasked` and
 `install-unasked` in the Store's data folder keep that (`core/store/asks.c`), and the settings have a switch for each. Replacing another app, and
 an app that is not made for the IHU, always ask.
+
+**Adding them automatically.** Off as shipped; the switch is on the Repositories tab and in the settings (`core/store/autoadd.c`, the file
+`auto-add` in the data folder). While it is on, each refresh that the screen asks for, so also opening Homebrew, looks for repositories as
+Discover does. What is new goes to the end of the list and is read. Nothing is installed by that, and an app from a USB stick is
+not updated from such a repository without a question. `auto-repos.txt` keeps which ones came in this way and which ones the user removed:
+those stay away until they are added by hand. The list holds 64 repositories, and the last 8 places are left for the user.
 
 **Quickly.** A refresh first looks for a newer Homebrew, and offers it while the rest is still being read. Then come the
 repositories, and last the branches and betas. The last connection is kept for the next request to the same server
@@ -150,12 +157,17 @@ are there at once when Homebrew opens. Reading the repositories goes on in the b
 anything the user does takes its place (`core/store/jobs.c`). A server that does not answer is given up on after about ten
 seconds and is not asked again in the same refresh.
 
-**Several apps at once.** *Update all*, and the Update button of one app, go to a list in the service (`core/store/queue.c`,
+**Without the screen.** Updates when the car starts, off as shipped: [background.md](background.md).
+
+**Several apps at once.** *Update all*, and the Install and Update buttons of the apps, go to a list in the service (`core/store/queue.c`,
 `POST /api/queue?apps=0:0x51,1:0x52`: repository and app). One job works it off, one app after the other, with the steps and checks of
-any installation. It has no dialog: a banner says how far it is, and the rest of the screen can be used. More apps can be added
+any installation. It has no dialog: the app itself and a banner say how far it is, and the rest of the screen can be used. More apps can be added
 meanwhile; removing apps, changing repositories and updating Homebrew wait until it is done. An app that fails does not keep the next one
 from being tried, unless there is no connection or the unit's app manager hangs. It goes on when the screen is closed. *Update all* leaves out
 apps that need a question of their own: made for another IHU, no longer in the repository they came from, or in several to choose from.
+
+The warning about sources comes at the first app from each repository after a start; after a yes a tap is enough. Apps keep their
+place in the list until six seconds after the last one is done, so that a tap does not hit another app.
 
 **Making one.** A repository is a folder on any HTTPS host: `spappstore.json`
 and one zip or `.vbf` per app.

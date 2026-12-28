@@ -17,6 +17,7 @@
 #include "util/util.h"
 #include "platform/platform.h"
 #include "store/store.h"
+#include "store/internal.h"
 
 static int g_no_rename;
 static u32 g_last_try;
@@ -142,6 +143,8 @@ int update_on_start(void)
   u32 n = 0, size = 0, staged;
   int older;
 
+  st_fmt(dir, sizeof dir, "%s\\ManifestFile.ini", g_st.app_dir);
+  manifest_back(dir);
   pl_list(g_st.app_dir, sweep_one, 0);
   upath(dir, sizeof dir, "");
   upath(marker, sizeof marker, "ready");
