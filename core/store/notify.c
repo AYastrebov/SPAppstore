@@ -103,15 +103,21 @@ static int deliver(u32 tag, int show, const note *n)
   if (show) pl_log("notification %u: %s | %s | %s%s", tag, n->title, n->text, n->picture, g_block->taken ? "" : " (this unit did not take it)");
 #else
   char line[600];
-  u32 size = 0;
-  char *was = pl_read_all("\\notified.txt", &size, 1u << 20);
-  st_buf b;
-  sb_init(&b);
-  if (was) sb_str(&b, was);
+  int i, ok = 0;
   st_fmt(line, sizeof line, "%u|%s|%s|%s\n", tag, show ? n->title : "", show ? n->text : "", show ? n->picture : "");
-  sb_str(&b, line);
-  if (!b.failed) pl_write_all("\\notified.txt", b.p, b.len);
-  sb_free(&b); pl_free(was);
+  for (i = 0; i < 200 && !ok; i++) {                  /* the test may be reading it, and Windows does not replace a file that is open */
+    u32 size = 0;
+    char *was = pl_read_all("\\notified.txt", &size, 1u << 20);
+    st_buf b;
+    if (i) pl_sleep(10);
+    if (!was && pl_exists("\\notified.txt")) continue;
+    sb_init(&b);
+    if (was) sb_str(&b, was);
+    sb_str(&b, line);
+    ok = !b.failed && pl_write_all("\\notified.txt", b.p, b.len) == 0;
+    sb_free(&b); pl_free(was);
+  }
+  pl_log("notification %u%s: %s", tag, ok ? "" : " COULD NOT BE WRITTEN DOWN", line);
 #endif
   return 1;
 }
