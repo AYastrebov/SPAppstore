@@ -1504,11 +1504,31 @@ def main():
         svc["job-app"] = "A"
         wait(2)
 
+        # ---- opening the app: it shows that it reads the repositories
+        def reopen(tries, *more):
+            plane.setProperty("layoutState", 2)
+            store.setProperty("lookedAt", time.time() * 1000 - 61000)
+            wait(0.5)
+            before = looks()
+            plane.setProperty("layoutState", 3)
+            store.setProperty("lookTries", tries)
+            wait(2.5)
+            return looks() == before + 1 and store.property("looking")
+        svc.update(phase="downloading", long=5)
+        check("opening the app shows that it reads the repositories", reopen(0) and "Refreshing" in texts(plane) and banner.height() > 0, texts(plane))
+        picture("opening")
+        wait(4.5)
+        check("and that goes when it is done", banner.height() == 0 and "Refreshing" not in texts(plane), texts(plane))
+        check("trying again without a connection does not show each time", reopen(2) and "Refreshing" not in texts(plane) and banner.height() == 0, texts(plane))
+        svc["until"] = 0
+        svc.update(phase="x", long=0.4)
+        wait(2)
+
         # ---- without a connection: a refresh that hangs is not in the way of removing an app
         svc.update(offline=True, kind="refresh", until=time.time() + 60)
         tap("Installed")
         wait(2)
-        check("offline: a refresh in the background keeps nothing waiting", store.property("looking") and not store.property("busy") and not banner.isVisible() and "Refreshing" not in texts(plane), texts(plane))
+        check("offline: a refresh in the background keeps nothing waiting", store.property("looking") and not store.property("busy"), texts(plane))
         picture("installed")
         tap("Uninstall")
         picture("confirm")

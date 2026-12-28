@@ -12,6 +12,7 @@ Item {
     property real part: -1                        // how much is done, 0 to 1, or -1 if that is not known
     property real filled: Math.max(0, Math.min(1, part))
     property int step: Math.round(filled * 63)
+    property int row: Math.floor(step / 8)        // on its own: the unit's Qt 5.1 forgets to round in -Math.floor(...), and the ring slid up and down
     property bool turning: visible && !waiting
     Behavior on filled { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
 
@@ -24,7 +25,7 @@ Item {
     Item {
         anchors.fill: parent; clip: true; visible: ring.turning && ring.part >= 0
         Image {
-            x: -(ring.step % 8) * ring.width; y: -Math.floor(ring.step / 8) * ring.width; width: 8 * ring.width; height: width
+            x: -(ring.step % 8) * ring.width; y: -ring.row * ring.width; width: 8 * ring.width; height: width
             sourceSize.width: width; sourceSize.height: width; source: ring.turning ? "icon-ring.png" : ""
         }
     }

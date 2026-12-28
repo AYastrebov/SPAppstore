@@ -71,7 +71,7 @@ Rectangle {
     }
     property var outcome: null                    // how it went, for the banner, until it is closed or has been there for a while
     Timer { interval: 8000; running: !!root.outcome && !root.outcome.failed; onTriggered: root.outcome = null }
-    property bool lookAsked: false                // the user tapped Refresh: show how it goes
+    property bool lookAsked: false                // the user tapped Refresh: show how it goes, whatever comes
     property var apps: []
     property var installed: []
     property var repos: []
@@ -538,7 +538,8 @@ Rectangle {
     function jobText() {
         if (!(busy || looking) || (progress.visible && !root.compact)) return ""
         if (st && st.job.kind === "test") return ""       // of updates in the background: only a failure is shown
-        if (looking && !lookAsked && !channelLook && (apps.length > 0 || root.compact)) return ""      // nobody waits for it
+        // shown when the app is opened, too; only what it tries again without a connection, every 20 seconds, is not
+        if (looking && !lookAsked && !channelLook && (root.compact || (lookTries > 1 && apps.length > 0))) return ""
         var s = jobSays()
         return s.title + ": " + s.detail + (s.count !== "" ? "  " + s.count : "")
     }
