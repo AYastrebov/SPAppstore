@@ -38,9 +38,26 @@ sends too much, and does not store it. It stores the day, not the time. Reports 
   used, apart from its status.
 * `server/` is the server: a Cloudflare Worker that can take a report and nothing else. It has no way to read any. It keeps
   only the fields it knows, with values that make sense. `node server/test.mjs` tests it.
+* `server/front/` is what has the public address, a Cloudflare Pages project: it hands a report on to the Worker, which has no
+  address of its own. So the address holds a name that was chosen for it, and nothing about the account behind it.
 * The address of the server is in every copy of the program, so it is no secret and nothing depends on it being one. It is
   not in the source, so that other people's builds send nothing: `build.py` takes it from the environment variable
   `TELEMETRY_URL`, which the automatic build has from the repository's secrets. Without it there is no telemetry and no
   question. With `preview` the question and the report are shown and nothing is sent; betas are built like that as long as
   there is no address.
-* Anybody can send made-up reports to such a server, so the numbers are a hint and no proof.
+* Anybody can send made-up reports to such a server, so the numbers are a hint and no proof. It takes 2000 a day at most.
+
+### Putting the server online
+
+With wrangler, logged in to the account. The real settings stay in `server/local/`, which git ignores.
+
+1. `wrangler d1 create telemetry`. Copy `server/wrangler.toml` to `server/local/wrangler.toml`, put the database's ID in and
+   make it `main = "../src/worker.js"`.
+2. In `server/`: `wrangler d1 execute telemetry --remote -c local/wrangler.toml --file schema.sql`, then
+   `wrangler deploy -c local/wrangler.toml`.
+3. Copy `server/front.toml.example` to `server/local/front/wrangler.toml` and put a name in. In that folder:
+   `wrangler pages project create <name> --production-branch main`, then `wrangler pages deploy --branch main`. A new address
+   answers with 522 for the first minutes.
+4. The repository's secret `TELEMETRY_URL` is `https://<name>.pages.dev/v1/report`.
+
+`CLOSED = "1"` in the settings and step 2 again tells every car to stop sending with the version it has.

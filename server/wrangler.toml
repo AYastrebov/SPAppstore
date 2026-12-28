@@ -2,7 +2,7 @@
 name = "report"
 main = "src/worker.js"
 compatibility_date = "2026-03-01"
-workers_dev = true
+workers_dev = false             # no address of its own: front/ is the public side
 preview_urls = false
 
 [observability]

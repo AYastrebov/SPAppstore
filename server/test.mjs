@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import front from "./front/_worker.js";
 
 const here = dirname(fileURLToPath(import.meta.url)), state = mkdtempSync(join(tmpdir(), "report-test-"));
 const W = "npx --yes wrangler@4.80.0", env = { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" };
@@ -23,7 +24,7 @@ async function serve(port, vars) {
   const stop = () => { try { process.platform === "win32" ? execSync(`taskkill /pid ${p.pid} /t /f`, { stdio: "ignore" }) : p.kill(); } catch { /* gone */ } };
   return { at, stop };
 }
-const post = (at, body, ip = "10.0.0.1", path = "/v1/report") => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "CF-Connecting-IP": ip } });
+const post = (at, body, ip = "10.0.0.1", path = "/v1/report") => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "X-From": ip } });
 const good = {
   format: 1, homebrew: { version: "1.4.0", channel: "beta" },
   unit: { ihu: "3.2", ihu_from: "detected", board_revision: 5, board_structure: "0x00010000", windows_ce: "7.0.2864" },
@@ -34,6 +35,15 @@ const live = [];
 try {
   run(`d1 execute telemetry --local --persist-to "${state}" --file schema.sql`);
   const [a, closed] = await Promise.all([serve(8791, "--var DAILY_CAP:30"), serve(8792, "--var CLOSED:1")].map((p) => p.then((s) => (live.push(s), s))));
+
+  // the public side, with the Worker behind it stood in for
+  const passed = [], ask = (method, path, REPORT) => front.fetch(new Request("https://x" + path, { method, body: method === "POST" ? "{}" : undefined, headers: { "CF-Connecting-IP": "1.2.3.4", "X-From": "5.6.7.8", Cookie: "c" }, duplex: "half" }), { REPORT });
+  const behind = { fetch: async (url, o) => { passed.push(o); return new Response("ok"); } };
+  const statuses = [];
+  for (const [m, p] of [["GET", "/v1/report"], ["POST", "/"], ["DELETE", "/v1/report"], ["GET", "/_worker.js"]]) statuses.push((await ask(m, p, behind)).status);
+  check("the public side hands on nothing but reports", statuses.every((x) => x === 404) && passed.length === 0, statuses);
+  check("and of those only the text and who sent it", (await ask("POST", "/v1/report", behind)).status === 200 && JSON.stringify(passed[0].headers) === '{"X-From":"1.2.3.4"}', JSON.stringify(passed));
+  check("what goes wrong behind it is not told", (await ask("POST", "/v1/report", { fetch: () => { throw new Error("inside"); } })).status === 503);
 
   let r = await post(a.at, good);
   check("a good report is taken", r.status === 200 && (await r.text()) === "ok", r.status);

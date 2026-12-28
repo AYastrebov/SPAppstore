@@ -1,5 +1,6 @@
 // Takes one hardware report from a car and stores it. There is deliberately no way to read, change or delete anything
-// from outside: the address is in every copy of the app, so everybody is taken to know it.
+// from outside: the address is in every copy of the app, so everybody is taken to know it. That address is the one of
+// front/_worker.js; this Worker has none and is only reached through it.
 const MOST = 4096;
 
 const int = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max;
@@ -61,7 +62,7 @@ export default {
     if (req.method !== "POST" || new URL(req.url).pathname !== "/v1/report") return answer(404);
     if (env.CLOSED === "1") return answer(410);
     // the address is only the key of the counter, for a minute; it is not stored
-    if (!(await env.LIMIT.limit({ key: req.headers.get("CF-Connecting-IP") || "none" })).success) return answer(429);
+    if (!(await env.LIMIT.limit({ key: req.headers.get("X-From") || "none" })).success) return answer(429);
     const body = await readMax(req);
     if (body === null) return answer(413);
     let report = null;
