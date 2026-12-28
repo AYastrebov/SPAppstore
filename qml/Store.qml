@@ -511,6 +511,7 @@ Rectangle {
 
     function jobText() {
         if (!(busy || looking) || (progress.visible && !root.compact)) return ""
+        if (st && st.job.kind === "test") return ""       // of updates in the background: only a failure is shown
         if (looking && !lookAsked && !channelLook && (apps.length > 0 || root.compact)) return ""      // nobody waits for it
         var s = jobSays()
         return s.title + ": " + s.detail + (s.count !== "" ? "  " + s.count : "")
@@ -520,8 +521,7 @@ Rectangle {
     function backText() {
         var b = back
         if (!b) return ""
-        if (b.state === "first") return "Test run, part 1 of 2. " + (b.step !== "" ? b.step + "." : "It is about to begin.")
-        if (b.state === "second") return b.step !== "" ? "Test run, part 2 of 2. " + b.step + "." : "Test run, part 2 of 2. It runs when the unit has been off and starts again." + (b.note !== "" ? " " + b.note : "")
+        if (b.state === "first" || b.state === "second") return b.note !== "" ? "The test did not get through. " + b.note : "On. Updates begin after the car has been off and starts again."
         if (b.state === "on") return b.step !== "" ? "On. " + b.step + "." : b.note !== "" ? "On. " + b.note : b.last !== "" ? "On. " + b.last + "." : "On. Looks for updates at every start of the car."
         return "Updates apps and Homebrew when the car starts, without opening Homebrew. A test run comes first."
     }
@@ -548,12 +548,6 @@ Rectangle {
             if (st.queue.length > 1) says.count = (at + 1) + " of " + st.queue.length
             says.waiting = waiting
             says.line = says.title + "  |  " + says.detail
-            return says
-        }
-        if (j.kind === "test") {
-            says.title = "Test run"
-            says.detail = (j.app !== "" ? j.app + ": " : "") + Phases.text(j.phase, j.done, j.total)
-            if (j.total > 0) says.part = Math.min(1, j.done / j.total)
             return says
         }
         if (j.kind !== "refresh") {

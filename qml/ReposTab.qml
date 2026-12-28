@@ -104,7 +104,8 @@ Item {
         id: tabList; store: repos.store
         anchors.top: heading.bottom; anchors.topMargin: (repos.small ? 14 : 6) * u; anchors.bottom: parent.bottom
         width: parent.width
-        model: store.repos
+        rows: store.repos                         // each switch and each reading makes a new list: it stays where it is
+        keyOf: function (r) { return r.url }
         delegate: Rectangle {
             id: repoRow
             property bool on: modelData.on !== false            // off: listed, but greyed out and without apps

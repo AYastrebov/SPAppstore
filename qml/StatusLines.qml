@@ -35,16 +35,14 @@ Column {
             onClicked: store.act("/api/background/seen")
         }
     }
-    Rectangle {                           // the first part of their test is done; Homebrew cannot restart the unit for the second one
-        visible: store.online && store.back !== null && store.back.state === "second" && store.free
-        width: parent.width; height: testText.height + 24 * u; radius: 20 * u; color: M.infoCard
+    Rectangle {                           // their test did not get through. While it does, nothing is said about it
+        visible: store.online && store.back !== null && store.back.state === "second" && store.back.note !== "" && store.free
+        width: parent.width; height: testText.height + 24 * u; radius: 20 * u; color: M.warnCard
         Text {
             id: testText
             x: 24 * u; y: 12 * u; width: parent.width - 48 * u; wrapMode: Text.Wrap; textFormat: Text.PlainText
-            color: M.onInfoCard; font.pixelSize: 22 * u
-            text: !store.back ? "" : store.back.step !== "" ? "Test run, part 2 of 2: " + store.back.step + "."
-                  : "Test run: part 1 went well. For part 2 lock the car and leave it for a while, then start it and give it five minutes with internet, without opening Homebrew."
-                    + (store.back.note !== "" ? "\n" + store.back.note : "")
+            color: M.onWarnCard; font.pixelSize: 22 * u
+            text: !store.back ? "" : "The test for updates in the background did not get through. It is tried again when the car starts. " + store.back.note
         }
     }
     Rectangle {                           // 3.1 or 3.2?

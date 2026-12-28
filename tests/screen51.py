@@ -72,12 +72,12 @@ Item {
         [idle, function () { rows("the filter is on again", s.offers.length); last = having("channelAsked"); last.open() }],
         [idle, function () { check("the settings open", last.visible, ""); last.visible = false; last = having("logsAsked") }],
         [idle, function () { s.act("/api/details?on=1") }],
-        [function () { return s.details && idle() }, function () { tap("Details of " + s.offers[0].app.name) }],
+        [function () { return s.details && idle() && !!button("Details of " + s.offers[0].app.name) }, function () { tap("Details of " + s.offers[0].app.name) }],
         [idle, function () { check("a card opens, with what there is to know", !!text("App ID") && !!text("SHA-256 of the package"), ""); tap("Details of " + s.offers[0].app.name) }],
         [idle, function () { check("and closes", !text("App ID"), ""); s.act("/api/details?on=0"); s.act("/api/allow?on=1") }],
         [function () { return !s.details && s.st.allowed && idle() }, function () { s.act("/api/background?on=1") }],
-        [function () { return s.back && s.back.state === "second" && idle() }, function () { check("the test run of updates in the background gets through its first part", s.back.state === "second" && !!text("part 1 went well"), JSON.stringify(s.back)); s.act("/api/background?on=0") }],
-        [function () { return s.back.state === "off" && idle() }, function () { check("and can be switched off", !text("part 1 went well"), ""); last.open() }],
+        [function () { return s.back && s.back.state === "second" && idle() }, function () { check("the test run of updates in the background gets through its first part", s.back.state === "second" && !text("did not get through"), JSON.stringify(s.back)); s.act("/api/background?on=0") }],
+        [function () { return s.back.state === "off" && idle() }, function () { check("and can be switched off", s.back.state === "off", ""); last.open() }],
         [idle, function () { check("the info page opens", last.visible, ""); last.visible = false; last = having("files"); last.open() }],
         [idle, function () { check("the USB page opens", last.visible, ""); last.visible = false; check("there are updates", old() > 1, old()); tap("Update all") }],
         [function () { return s.busy || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
@@ -86,7 +86,14 @@ Item {
         [idle, function () { rows("installed, after the updates", s.installed.length); s.tab = "repos" }],
         [idle, function () { rows("the repositories are still there", 3); check("none is added automatically so far", !s.autoAdd, ""); s.act("/api/auto-add?on=1") }],
         [function () { return s.autoAdd && read(8) }, function () { rows("those that Discover found were added automatically, but for the one that was removed", 8); check("they say so", s.repos.filter(function (r) { return r.auto }).length === 5, JSON.stringify(s.repos)); s.act("/api/auto-add?on=0") }],
-        [function () { return !s.autoAdd && idle() }, function () { rows("they stay when that is switched off", 8); Qt.quit() }]]
+        [function () { return !s.autoAdd && idle() }, function () { rows("they stay when that is switched off", 8); var l = list(); l.contentY = l.originY + 150; w.place = top(); s.switchRepo(3, false) }],
+        [function () { return s.repos[3].on === false && idle() }, function () { rows("one far down was switched off", 8) }],
+        [idle, function () { stays("the list stays where it is"); s.switchRepo(3, true) }],       // a step later: this Qt lets the timer in while it makes the rows anew
+        [function () { return s.repos[3].on !== false && read(8) }, function () { rows("and on again", 8) }],
+        [idle, function () { stays("the list still stays where it is"); Qt.quit() }]]
+    property var place: null
+    function top() { var l = list(), y = l.contentY + 12, r = l.itemAt(l.width / 2, y); return { row: l.indexAt(l.width / 2, y), y: r ? r.y - l.contentY : 999, from: l.contentY + " of " + l.originY } }       // what one sees: this Qt moves originY about
+    function stays(what) { var t = top(); check(what, w.place.row > 0 && t.row === w.place.row && Math.abs(t.y - w.place.y) < 2, JSON.stringify([w.place, t])) }
     property int at: 0
     property int waited: 0
     Timer { interval: 100; running: true; repeat: true

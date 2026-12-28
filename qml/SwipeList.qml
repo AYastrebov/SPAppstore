@@ -45,7 +45,7 @@ ListView {
         if (!rows) return                         // the unit's Qt also calls this when the list is made: a list with "model" would lose that
         var at = count > 0 ? indexAt(width / 2, contentY + 1) : -1, y = contentY
         if (at < 0 && count > 0) at = indexAt(width / 2, contentY + spacing + 1)
-        var item = at > 0 ? itemAt(width / 2, contentY + 1) || itemAt(width / 2, contentY + spacing + 1) : null
+        var item = at > 0 || at === 0 && contentY > originY + 1 ? itemAt(width / 2, contentY + 1) || itemAt(width / 2, contentY + spacing + 1) : null
         var past = item ? y - item.y : 0, scrolled = !!item, was = had
         had = rows
         // The row at the top may have its place elsewhere now. One that has moved itself is not followed, but the next that has not

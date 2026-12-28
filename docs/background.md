@@ -22,7 +22,7 @@ It installs nothing. Each step is written to `data\background-test.txt` before i
 | 2 | when the unit has started the service by itself | read the repositories and download an app without the screen; run for another minute |
 
 Only then does the file end with `complete <version>`. **Updates run only at a start that finds that line**, so never at the start of the test
-itself. No connection is no crash: part 2 is tried again at the next start. After an update of Homebrew the new version does part 2 again.
+itself. Homebrew's screen says nothing about the test unless it does not get through. No connection is no crash: part 2 is tried again at the next start. After an update of Homebrew the new version does part 2 again.
 
 The unit mostly sleeps when the car is off. Waking up counts as a start for the updates, but not for part 2: that needs a real start of the unit.
 Homebrew cannot restart it ([the-unit.md](the-unit.md)).

@@ -17,8 +17,11 @@ FIRST = "BM"                        # the last letters used by hand: never chang
 # Letters after FIRST that other files with the same part number (31667039) have. A unit refuses the letters it was given last,
 # whichever app they came with. Builds skip these. Only ever add letters that no build has had yet: the later ones move up.
 RESERVED = {"BT": "Homebrew_rescue.vbf", "CC": "a test build made by hand", "CD": "FileExport PRO 1.0.13", "CF": "SensusMirror 0.1.1-beta",
-            "CG": "1.1.6-test-early", "CH": "1.1.7-test-early"}
-BASE_BUILD = 12                     # the build that gets the version in app.conf as it is
+            "CG": "1.1.6-test-early", "CH": "1.1.7-test-early", "CJ": "RemoteLogger 0.1.2-beta", "CL": "Memory Check 0.1.0", "CM": "Android Auto+ 1.0.1-beta",
+            "CR": "Lichess 0.1.4-beta", "CT": "Lichess 0.1.5", "CU": "Lichess 1.0.0", "DA": "Android Auto+ 1.12.0", "DB": "Android Auto+ 1.13.0-beta",
+            "DC": "Android Auto+ 2.0.0", "DK": "Android Auto+ 3.0.0", "DL": "Android Auto+ 3.1.0", "DP": "Android Auto+ 3.5.0-beta",
+            "DT": "Android Auto+ 3.8.0-beta", "EC": "Android Auto+ 3.11.0-beta"}
+BASE_BUILD = 17                     # the build that gets the version in app.conf as it is
 
 
 def letters(n):

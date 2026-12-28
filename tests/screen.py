@@ -1033,7 +1033,7 @@ def main():
         picture("override")
         # ---- updates without the screen
         blank = {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}
-        about = lambda: [x for x in texts(plane) if x.startswith(("Updates apps and Homebrew", "Test run, part", "On."))]
+        about = lambda: [x for x in texts(plane) if x.startswith(("Updates apps and Homebrew", "The test did not", "On."))]
         check("updates in the background are off at first, and say that a test comes first", len(about()) == 1 and "A test run comes first" in about()[0], texts(plane))
         tap("Update in the background")
         wait(0.3)
@@ -1045,13 +1045,22 @@ def main():
         check("then the test begins", "/api/background?on=1" in svc["posts"])
         tap_item("settingsIcon")
         wait(0.3)
-        check("the settings say which step it is at", about() == ["Test run, part 1 of 2. Reading the repositories."], about())
+        silent = lambda: not any("est run" in x or "part 1" in x or "in the background" in x for x in texts(plane))
+        check("the settings say that it is on, and nothing of the test's steps", about() == ["On. Updates begin after the car has been off and starts again."], about())
+        tap("Close")
+        svc["background"] = dict(blank, state="second")
+        wait(2)
+        check("the page says nothing while the test goes well", silent(), texts(plane))
+        svc["background"] = dict(blank, state="second", step="Running for another minute")
+        wait(2)
+        check("nor while its second part runs", silent(), texts(plane))
         svc["background"] = dict(blank, state="second", note="No connection at the last start: no answer")
+        tap_item("settingsIcon")
         wait(2)
         picture("background-settings")
         tap("Close")
-        check("after part 1 it says how to get to part 2, and what went wrong with it", any("part 1 went well" in x and "lock the car" in x and "no answer" in x for x in texts(plane)), texts(plane))
-        picture("background-second")
+        check("when the test did not get through, the page says so and why", any("did not get through" in x and "no answer" in x for x in texts(plane)), texts(plane))
+        picture("background-failed")
         svc["background"] = dict(blank, state="on")
         wait(2)
         check("nothing of it is on the page while all is well", not any("Test run" in x or "in the background" in x for x in texts(plane)), texts(plane))
@@ -1431,9 +1440,29 @@ def main():
         wait(2.5)
         check("and on again: it is read", "/api/repo/switch?index=0&on=1" in svc["posts"] and looks() == n + 1 and "Switch off a/b" in labels(plane), labels(plane))
 
-        # ---- the banner while the repositories are read
+        # ---- a long list stays where it is when one of them is switched off or on
         def repo(i, name, on=True):
             return {"index": i, "on": on, "apps": 1, "loaded": True, "url": "u%d" % i, "label": "a/r%d" % i, "name": name, "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""}
+        svc["repos"] = [repo(i, "Repository %d" % i) for i in range(14)]
+        wait(2)
+        long_list = [c for c in plane.findChildren(QQuickItem) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None][0]
+        check("fourteen repositories are listed", long_list.property("count") == 14, long_list.property("count"))
+        for where, y in (("far down", 700), ("at the end", 99999), ("less than one row down", 60)):
+            end = long_list.property("originY") + long_list.property("contentHeight") - long_list.height()
+            long_list.setProperty("contentY", min(long_list.property("originY") + y, end))
+            wait(0.3)
+            at, i = long_list.property("contentY") - long_list.property("originY"), {700: 7, 99999: 12, 60: 1}[y]
+            moved = []
+            for on in (False, True):
+                svc["repos"] = [dict(r, on=on) if r["index"] == i else r for r in svc["repos"]]
+                for _ in range(8):
+                    wait(0.25)
+                    moved.append(round(long_list.property("contentY") - long_list.property("originY") - at))
+                check("%s: repository %d is now %s" % (where, i, "on" if on else "off"), (("Switch off " if on else "Switch on ") + "a/r%d" % i) in labels(plane), labels(plane))
+            check("%s: the list stays where it is" % where, at > 50 and all(abs(m) < 2 for m in moved), (at, moved))
+        long_list.setProperty("contentY", long_list.property("originY"))
+
+        # ---- the banner while the repositories are read
         def hidden(name, item):
             """the item with this name, also when it is not shown"""
             found = [item] if item.objectName() == name else []
