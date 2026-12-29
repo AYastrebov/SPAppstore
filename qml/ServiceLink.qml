@@ -11,7 +11,7 @@ Item {
     // the service has answered. first: after it was not there, or for the first time; same: with nothing new
     signal answered(bool first, bool same)
 
-    property bool asking: false                   // it has not answered the last poll yet: the timer waits for that, but not for ever
+    property bool waiting: false                  // it has not answered the last poll yet: the timer waits for that, but not for ever
     property double askedAt: 0
 
     function request(method, path, done) {
@@ -31,9 +31,9 @@ Item {
     // The service says "same" if nothing has changed since the state that "tag" belongs to. Then "st" stays as it is: setting it
     // has everything on the screen worked out again, which is felt while a list is scrolled. An older service has no tag.
     function poll(done) {
-        asking = true; askedAt = Date.now()
+        waiting = true; askedAt = Date.now()
         request("GET", "/api/state" + (st && st.tag ? "?have=" + st.tag : ""), function (s) {
-            asking = false
+            waiting = false
             if (!s) { misses++; if (misses > 3) online = false; if (done) done(); return }
             misses = 0
             var first = !online, same = s.same === true
@@ -46,6 +46,6 @@ Item {
 
     Timer {
         interval: every; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: if (!asking || Date.now() - askedAt > 10000) poll()
+        onTriggered: if (!waiting || Date.now() - askedAt > 10000) poll()
     }
 }

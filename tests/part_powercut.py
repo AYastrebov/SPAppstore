@@ -112,6 +112,7 @@ def run(certs):
             at = len(Handler.log)
             s = job("/api/install?repo=0&id=0x%08X" % pid)
             asked = [x[3] for x in Handler.log[at:] if x[2].endswith(name)]
+            asked = asked[asked.index(200):] if 200 in asked else asked        # before that: a look for the app's picture, which reads parts of the package too
             check("download: it breaks off and goes on, with a server that sends %s" % ("the rest only" if status == 206 else "everything again"), s["job"]["error"] == "" and asked == [200, status] and
                   tree_hash(os.path.join(root, "HDD3", "Qt", "0x%08X" % pid, "app")) == tree_hash(folder), (s["job"], asked))
     finally:
