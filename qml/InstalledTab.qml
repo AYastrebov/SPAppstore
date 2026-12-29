@@ -63,6 +63,6 @@ SwipeList {
     Text {
         visible: store.online && store.installed.length === 0
         x: tabList.rowX; width: tabList.width; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u
-        text: "Nothing installed by the Store yet. Apps that came with the unit are not listed here and are never changed."
+        text: tr("Nothing installed by the Store yet. Apps that came with the unit are not listed here and are never changed.")
     }
 }

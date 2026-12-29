@@ -16,6 +16,6 @@ Rectangle {
                 Behavior on opacity { NumberAnimation { duration: 140 } } }
     Image { x: 20 * u; anchors.verticalCenter: parent.verticalCenter; width: 28 * u; height: 28 * u; smooth: true; visible: filter.on; source: "icon-tick.png" }
     Text { id: name; x: filter.on ? 56 * u : (parent.width - width) / 2; anchors.verticalCenter: parent.verticalCenter
-           textFormat: Text.PlainText; text: filter.text; color: filter.on ? M.onTonal : M.text2; font.pixelSize: 24 * u }
+           textFormat: Text.PlainText; text: tr(filter.text); color: filter.on ? M.onTonal : M.text2; font.pixelSize: 24 * u }
     MouseArea { id: touch; anchors.fill: parent; onClicked: filter.clicked() }
 }

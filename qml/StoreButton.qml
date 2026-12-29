@@ -29,7 +29,7 @@ Rectangle {
     Text {
         visible: button.icon === ""
         anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 24 * button.u); elide: Text.ElideRight
-        text: button.label; color: button.ink; font.pixelSize: button.textSize * button.u
+        text: tr(button.label); color: button.ink; font.pixelSize: button.textSize * button.u
     }
     MouseArea {
         id: touch

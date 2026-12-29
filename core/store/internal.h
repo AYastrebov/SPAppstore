@@ -31,6 +31,8 @@ const char *install_listed(u32 job, u32 repo, u32 id, char *err, u32 errcap);   
 void queue_json(st_buf *b);                                    /* with the lock held */
 
 /* logs.c */
+void language_load(void);
+void language_json(st_buf *b);                                 /* with the lock held */
 void logs_load(void);
 void logs_clear(void);                                         /* all in the folder the apps share, but for those that are open */
 

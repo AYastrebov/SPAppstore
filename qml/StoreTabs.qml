@@ -19,7 +19,7 @@ Item {
                 width: bar.width / 3; height: bar.height
                 Rectangle { anchors.fill: parent; anchors.margins: 6 * u; radius: 16 * u; color: M.primary; opacity: touch.pressed ? 0.14 : 0
                             Behavior on opacity { NumberAnimation { duration: 140 } } }
-                Text { anchors.centerIn: parent; text: modelData; font.pixelSize: 27 * u; font.bold: bar.current === index
+                Text { anchors.centerIn: parent; text: tr(modelData); font.pixelSize: 27 * u; font.bold: bar.current === index
                        color: bar.current === index ? M.primary : M.text2 }
                 MouseArea { id: touch; anchors.fill: parent; onClicked: { store.tab = store.tabs[index]; store.notice = "" } }
             }

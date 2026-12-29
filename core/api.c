@@ -4,6 +4,8 @@
  *   GET  /api/icon?repo=N&id=0x...       an app's picture (PNG); without repo: that of an installed app
  *   GET  /api/icon?usb=K&look=L          the picture of file K in the list of the USB stick
  *   GET  /api/state                      everything the view shows
+ *   GET  /api/language?id=pl             the words of a language (store/language.c)
+ *   POST /api/language?id=pl             the language of the screen from now on; en: English, an empty id: that of the unit
  *   POST /api/refresh[?auto=1]           reads the repositories; auto: nobody asked, so what hardly changes is not read again
  *   POST /api/cache/clear                forgets all that can be read again, and deletes the logs in the shared folder
  *   GET  /api/discover/apps?full=user/repo  the apps of a repository that Discover found
@@ -156,6 +158,12 @@ static void handle(int s)
     else { status = 404; result(&out, "No picture."); }
     pl_free(pic);
   }
+  else if (!post && st_eq(path, "/api/language")) {
+    void *words = query(q, "id", arg, sizeof arg) ? language_file(arg, &n) : 0;
+    if (words && n) sb_add(&out, words, n);
+    else { status = 404; result(&out, "There is no such language."); }
+    pl_free(words);
+  }
   else if (!post) { status = 404; result(&out, "Unknown address."); }
   else if (st_eq(path, "/api/refresh")) {
     int bad;
@@ -240,7 +248,10 @@ static void handle(int s)
     else result(&out, telemetry_set(v != 0));
   } else if (st_eq(path, "/api/telemetry/look")) result(&out, telemetry_look());
   else if (st_eq(path, "/api/telemetry/again")) result(&out, telemetry_again());
-  else if (st_eq(path, "/api/details")) {
+  else if (st_eq(path, "/api/language")) {
+    if (!query(q, "id", arg, sizeof arg)) result(&out, "Which language?");
+    else result(&out, language_set(arg));
+  } else if (st_eq(path, "/api/details")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, store_details(v != 0));
   } else if (st_eq(path, "/api/background")) {

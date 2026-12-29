@@ -78,9 +78,9 @@ Rectangle {
                     width: parent.width - badge.width - 24 * u; spacing: 8 * u
                     anchors.verticalCenter: parent.verticalCenter
                     Text { width: parent.width; wrapMode: Text.WordWrap; color: M.text; font.pixelSize: 34 * u
-                           text: dlg.title }
+                           text: tr(dlg.title) }
                     Text { width: parent.width; elide: Text.ElideRight; color: M.text2; font.pixelSize: 24 * u
-                           visible: dlg.running; text: Phases.text(dlg.phase, dlg.done, dlg.total) }
+                           visible: dlg.running; text: tr(Phases.text(dlg.phase, dlg.done, dlg.total)) }
                 }
             }
 
@@ -116,15 +116,15 @@ Rectangle {
             }
             Text {
                 width: parent.width; visible: dlg.running; wrapMode: Text.WordWrap; color: M.text3; font.pixelSize: 20 * u
-                text: dlg.selfUpdate && dlg.phase === "handing over" ? "Homebrew closes now. Open it again in a moment."
-                                                                    : "Keep the unit on until this is finished."
+                text: dlg.selfUpdate && dlg.phase === "handing over" ? tr("Homebrew closes now. Open it again in a moment.")
+                                                                    : tr("Keep the unit on until this is finished.")
             }
 
             // ---- the outcome ----
             Text {
                 width: parent.width; visible: !dlg.running; wrapMode: Text.WordWrap
                 color: dlg.failed ? M.danger : M.text2; font.pixelSize: 24 * u
-                text: dlg.result
+                text: tr(dlg.result)
             }
             StoreButton {
                 u: dlg.u

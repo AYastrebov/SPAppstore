@@ -26,13 +26,13 @@ Rectangle {
         Column {
             id: body
             x: 28 * u; y: 28 * u; width: parent.width - 56 * u; spacing: 18 * u
-            Text { text: "About this unit"; color: M.text; font.pixelSize: 34 * u }
+            Text { text: tr("About this unit"); color: M.text; font.pixelSize: 34 * u }
             Repeater {
                 model: info.lines
                 Item {
                     width: body.width; height: 34 * u
-                    Text { text: modelData[0]; color: M.text2; font.pixelSize: 24 * u }
-                    Text { x: 230 * u; width: parent.width - x; elide: Text.ElideRight; text: modelData[1]; color: M.text; font.pixelSize: 24 * u }
+                    Text { text: tr(modelData[0]); color: M.text2; font.pixelSize: 24 * u }
+                    Text { x: 230 * u; width: parent.width - x; elide: Text.ElideRight; text: tr(modelData[1]); color: M.text; font.pixelSize: 24 * u }
                 }
             }
             StoreButton {                         // they were shared by another version than this one: once more, if the user likes to
