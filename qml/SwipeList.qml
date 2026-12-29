@@ -31,6 +31,24 @@ ListView {
     // A new model puts a list back to its top. Apps come and go while others are being installed: that must not move what one reads
     onRowsChanged: {
         if (!rows) return                         // the unit's Qt also calls this when the list is made: a list with "model" would lose that
+        if (!visible && had) { waits = true; return }      // nobody sees it: when it is opened
+        take()
+    }
+    // To make a card is what costs most here, on the unit so much that the screen stands still. With the same rows in the same places
+    // the cards stay, and get what is new in them: a delegate reads its row with now(index, modelData), once, into a property.
+    property bool waits: false
+    property var fresh: null                      // the newer data for the cards that are there, and which set of cards that is for
+    property var made: ({ "n": 0 })               // that set's number; not a property of its own, as the cards about to go must not follow it
+    function now(index, data) { return fresh !== null && fresh.of === made.n && fresh.rows[index] ? fresh.rows[index] : data }
+    function same() {
+        if (!keyOf || !had || count === 0 || had.length !== rows.length || count !== rows.length) return false
+        for (var i = 0; i < rows.length; i++) if (keyOf(rows[i]) !== keyOf(had[i])) return false
+        return true
+    }
+    function take() {
+        waits = false
+        if (same()) { had = rows; fresh = { "of": made.n, "rows": rows }; follow(); return }
+        made.n++
         placing = true
         var y = contentY, edge = y + covered()    // where the rows begin that can be seen
         var at = count > 0 ? indexAt(width / 2, edge + 1) : -1
@@ -139,7 +157,7 @@ ListView {
         settle.start()                            // the list still wants to run on sideways: stopped right after this
     }
     onMovementEnded: if (!dragging) { scrolling = false; if (!sideways) settleBars(); if (!settle.running && !back.running && contentX !== 0) back.start() }
-    onVisibleChanged: if (!visible) { back.stop(); glide.stop(); settle.stop(); cancelFlick(); sideways = false; scrolling = false; contentX = 0 }
+    onVisibleChanged: if (visible) { if (waits) take() } else { back.stop(); glide.stop(); settle.stop(); cancelFlick(); sideways = false; scrolling = false; contentX = 0 }
     Timer { id: settle; interval: 1; onTriggered: { list.cancelFlick(); back.start() } }
     NumberAnimation { id: back; target: list; property: "contentX"; to: 0; duration: 160; easing.type: Easing.OutCubic }
 }

@@ -71,12 +71,13 @@ Item {
         keyOf: function (offer) { return appsTab.group(offer.app) + " " + offer.app.id + " " + offer.app.name.toLowerCase() }
         delegate: Rectangle {
             id: appRow
-            property var app: modelData.app
+            property var one: tabList.now(index, modelData)
+            property var app: appRow.one.app
             // made for other IHU versions than this one: listed, but greyed out and not installable
             property bool unsupported: app.supported === false && app.state !== "self"
             property bool conflict: app.state === "conflict"         // another app with the same ID is installed
             property var queued: store.queuedAs(app)                 // its place among those being installed one after the other, or null
-            property bool several: modelData.same.length > 1 && app.state !== "self" && app.state !== "foreign"
+            property bool several: appRow.one.same.length > 1 && app.state !== "self" && app.state !== "foreign"
             property var item: app.state === "installed" ? store.installedItem(app.id) : null
             property real since: store.landing.since(app.id)         // it has just been installed: how long ago, or -1
             property real gone: app.state === "installed" ? -1 : store.landing.gone(app.id)      // it has just been removed: how long ago, or -1
@@ -138,10 +139,10 @@ Item {
                         id: from
                         u: store.u
                         anchors.bottom: parent.bottom; most: parent.width
-                        text: modelData.from >= 0 ? "From " + store.repoText(store.repos[modelData.from]) : modelData.same.length + " repositories"
+                        text: appRow.one.from >= 0 ? "From " + store.repoText(store.repos[appRow.one.from]) : appRow.one.same.length + " repositories"
                         label: "Repositories of " + app.name
                         active: store.free && !appRow.queued
-                        onClicked: appsTab.sourcesAsked(modelData)
+                        onClicked: appsTab.sourcesAsked(appRow.one)
                     }
                 }
             }
@@ -162,7 +163,7 @@ Item {
                 label: appRow.unsupported ? "Not supported"
                        : app.state === "available" || appRow.conflict ? "Install" : app.state === "update" ? "Update" : "Not available"
                 active: canInstall && (appRow.conflict ? !store.busy : store.free)
-                onClicked: if (store.hasToChoose(modelData)) appsTab.sourcesAsked(modelData); else store.install(app)
+                onClicked: if (store.hasToChoose(appRow.one)) appsTab.sourcesAsked(appRow.one); else store.install(app)
             }
             Item {                                // it is here already: the dots turn into a cross, and Versions and Uninstall come out from under them
                 id: options

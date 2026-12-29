@@ -33,7 +33,9 @@ Rectangle {
     function openPage(id, name) { appPage.open(id, name, null, null) }        // all there is to know of an app (AppPage.qml)
     property string flying: appPage.visible && appPage.flies ? "" + appPage.appId : ""      // the app whose picture is on its way: not on its card, too
     function openPageFrom(id, name, card, face) { appPage.open(id, name, card, face) }        // the same, out of its card in a list
-    property alias st: service.st                 // last state from the service
+    // The last state from the service. No alias of service.st: the unit's Qt 5.1 copies all that is in a "var" each time it is read through
+    // one, and the state is read hundreds of times for each answer. That held the screen up for most of a download
+    property var st: null
     property alias online: service.online
     property string tab: "apps"
     // what is shown: "apps", "installed" (the same section with its filter Manage) or "repos"; side: which of the first two it was last
@@ -76,7 +78,7 @@ Rectangle {
         if (k !== heldKey) { heldKey = k; held = h }
     }
     function release() { if (!updating && removing === "" && heldKey !== "{}") { heldKey = "{}"; held = {} } }
-    Landing { id: landing; quiet: root.updating; installed: root.installed; offers: root.offers }
+    Landing { id: landing; quiet: root.updating; watched: root.tab === "installed"; installed: root.installed; offers: root.offers }
     property alias landing: landing
     // how much of the app is downloaded that is on its way, 0 to 1; -1 before and after that
     property real loaded: updating && st.job.phase === "downloading" && st.job.total > 0 ? Math.min(1, st.job.done / st.job.total) : -1
@@ -126,6 +128,7 @@ Rectangle {
         id: service
         // The unit mostly hides the app instead of closing it: unseen, it asks seldom
         every: !root.onScreen ? 5000 : root.busy || root.looking || !online || (root.discover && root.discover.looking) ? 500 : 1500
+        onStChanged: root.st = st
         onAnswered: root.follow(first, same)
     }
 
@@ -360,12 +363,13 @@ Rectangle {
     property var offers: []
     property string offersKey: ""
     function together() {
-        var out = [], done = {}
-        for (var i = 0; i < apps.length; i++) {
-            var a = apps[i], key = a.id + " " + a.name.toLowerCase(), same = [], all = []
+        var out = [], done = {}, byId = {}
+        for (var i = 0; i < apps.length; i++) { if (!byId[apps[i].id]) byId[apps[i].id] = []; byId[apps[i].id].push(apps[i]) }
+        for (i = 0; i < apps.length; i++) {
+            var a = apps[i], key = a.id + " " + a.name.toLowerCase(), same = [], all = byId[a.id]
             if (done[key]) continue
             done[key] = true
-            for (var k = 0; k < apps.length; k++) if (apps[k].id === a.id) { all.push(apps[k]); if (apps[k].name.toLowerCase() === a.name.toLowerCase()) same.push(apps[k]) }
+            for (var k = 0; k < all.length; k++) if (all[k].name.toLowerCase() === a.name.toLowerCase()) same.push(all[k])
             var inst = installedItem(a.id), from = inst ? sourceOf(inst) : -1, best = null, own = null
             for (k = 0; k < same.length; k++) {
                 if (same[k].repo === from) own = same[k]

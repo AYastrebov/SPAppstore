@@ -16,28 +16,29 @@ SwipeList {
     spacing: 0
     delegate: Item {
         id: slot
+        property var one: tabList.now(index, modelData)
         property real high: 2 * Math.round(86 * u)
-        property real gone: store.landing.gone(modelData.id)     // it has just been removed: how long ago, or -1
+        property real gone: store.landing.gone(slot.one.id)     // it has just been removed: how long ago, or -1
         x: tabList.rowX; width: tabList.width; height: (high + Math.round(12 * u)) * (1 - store.landing.shut(gone))
         onHeightChanged: if (gone >= 0) tabList.follow()
         Rectangle {
             id: row
-            property bool auto: store.st && parseInt(store.st.autostart) === parseInt(modelData.id)      // it is the one that starts with the car
-            property bool leaves: store.removing !== "" && parseInt(store.removing) === parseInt(modelData.id)       // it is being removed
+            property bool auto: store.st && parseInt(store.st.autostart) === parseInt(slot.one.id)      // it is the one that starts with the car
+            property bool leaves: store.removing !== "" && parseInt(store.removing) === parseInt(slot.one.id)       // it is being removed
             width: slot.width; height: slot.high; radius: 24 * u; color: M.card; clip: true; opacity: 1 - store.landing.part(slot.gone, 780, 160)
             Rectangle { visible: slot.gone >= 0; anchors.fill: parent; radius: parent.radius; color: M.red; opacity: 0.22 * Math.sin(Math.PI * store.landing.part(slot.gone, 420, 560)) }
             Rectangle { anchors.fill: parent; radius: parent.radius; color: M.primary; opacity: touch.pressed ? 0.08 : 0
                         Behavior on opacity { NumberAnimation { duration: 140 } } }
-            MouseArea { id: touch; enabled: slot.gone < 0; property string label: "Details of " + modelData.name; anchors.fill: parent; onClicked: store.openPageFrom(modelData.id, modelData.name, row, face) }
+            MouseArea { id: touch; enabled: slot.gone < 0; property string label: "Details of " + slot.one.name; anchors.fill: parent; onClicked: store.openPageFrom(slot.one.id, slot.one.name, row, face) }
             scale: touch.pressed ? 0.985 : 1      // it gives way a little under the finger
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
-            LetterIcon { id: face; u: store.u; opacity: store.flying === "" + modelData.id ? 0 : 1 - store.landing.part(slot.gone, 430, 70); size: 88
+            LetterIcon { id: face; u: store.u; opacity: store.flying === "" + slot.one.id ? 0 : 1 - store.landing.part(slot.gone, 430, 70); size: 88
                          property real way: store.landing.toss(slot.gone)
                          property real rest: Math.round((row.height - height) / 2)
                          x: 20 * u + (bin.x + bin.width / 2 - width / 2 - 20 * u) * way; y: rest - 46 * u * Math.sin(Math.PI * way); z: slot.gone >= 0 ? 1 : 0
                          scale: 1 - 0.72 * way; rotation: 50 * way
-                         picture: store.pictureOf(modelData); name: modelData.name; appId: modelData.id }
-            property var offer: store.updateOf(modelData)           // a newer version, or null
+                         picture: store.pictureOf(slot.one); name: slot.one.name; appId: slot.one.id }
+            property var offer: store.updateOf(slot.one)           // a newer version, or null
             property var queued: offer ? store.queuedAs(offer.app) : null
             Column {
                 x: 128 * u; anchors.verticalCenter: parent.verticalCenter; spacing: 6 * u
@@ -45,12 +46,12 @@ SwipeList {
                 Item {
                     width: parent.width; height: title.height
                     Text { id: title; width: Math.min(implicitWidth, parent.width - 42 * u - versionChip.width); elide: Text.ElideRight
-                           textFormat: Text.PlainText; text: modelData.name; color: M.text; font.pixelSize: 29 * u; font.bold: true }
-                    VersionChip { id: versionChip; u: store.u; x: title.x + title.width + 12 * u; anchors.verticalCenter: title.verticalCenter; version: modelData.version }
+                           textFormat: Text.PlainText; text: slot.one.name; color: M.text; font.pixelSize: 29 * u; font.bold: true }
+                    VersionChip { id: versionChip; u: store.u; x: title.x + title.width + 12 * u; anchors.verticalCenter: title.verticalCenter; version: slot.one.version }
                     Image { objectName: "goSign"; anchors.left: versionChip.right; anchors.leftMargin: 6 * u; anchors.verticalCenter: title.verticalCenter; width: Math.round(24 * u); height: width; smooth: true; source: "icon-go.png" }
                 }
                 Text { width: parent.width; elide: Text.ElideMiddle; textFormat: Text.PlainText
-                       text: modelData.repoLabel ? modelData.repoLabel : modelData.repo; color: M.text2; font.pixelSize: 21 * u }
+                       text: slot.one.repoLabel ? slot.one.repoLabel : slot.one.repo; color: M.text2; font.pixelSize: 21 * u }
                 StoreButton {                         // not offered any more: only there to switch it off where it is on
                     u: store.u
                     visible: row.auto
@@ -59,7 +60,7 @@ SwipeList {
                     active: store.online
                     onClicked: store.act("/api/autostart?id=0")
                 }
-                Text { visible: !row.auto; width: parent.width; elide: Text.ElideRight; text: modelData.id; color: M.text3; font.pixelSize: 20 * u }
+                Text { visible: !row.auto; width: parent.width; elide: Text.ElideRight; text: slot.one.id; color: M.text3; font.pixelSize: 20 * u }
             }
             MouseArea { objectName: "guard"; anchors.right: parent.right; width: signs.width + 54 * u; height: parent.height }       // beside the buttons nothing opens the card
             Row {
@@ -87,11 +88,11 @@ SwipeList {
                                label: !row.queued ? "" : waiting ? "Waiting" : "Updating" }
                 StoreButton {                         // only where there is something to choose
                     u: store.u
-                    visible: store.versionsOf(modelData) !== null
+                    visible: store.versionsOf(slot.one) !== null
                     width: signs.each; height: width; kind: "tonal"
                     label: "Versions"; icon: "icon-versions.png"
                     active: !store.busy
-                    onClicked: tabList.versionsAsked(modelData)
+                    onClicked: tabList.versionsAsked(slot.one)
                 }
                 StoreButton {
                     u: store.u
@@ -99,7 +100,7 @@ SwipeList {
                     width: signs.each; height: width; kind: "red"
                     label: "Uninstall"; icon: "icon-remove.png"
                     active: store.canRemove && store.removing === ""
-                    onClicked: store.uninstall(modelData)
+                    onClicked: store.uninstall(slot.one)
                 }
                 ProgressRing { u: store.u; visible: row.leaves; width: signs.each; height: width; label: "Uninstalling"; picture: "icon-remove.png" }
             }

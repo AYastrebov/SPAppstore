@@ -117,27 +117,28 @@ Item {
         keyOf: function (r) { return r.url }
         delegate: Rectangle {
             id: repoRow
-            property bool on: modelData.on !== false            // off: listed, but greyed out and without apps
-            property bool choice: on && !!modelData.branches && modelData.branches.length > 1
-            property bool failed: on && modelData.error !== ""                 // what went wrong gets a line of its own
+            property var one: tabList.now(index, modelData)
+            property bool on: repoRow.one.on !== false            // off: listed, but greyed out and without apps
+            property bool choice: on && !!repoRow.one.branches && repoRow.one.branches.length > 1
+            property bool failed: on && repoRow.one.error !== ""                 // what went wrong gets a line of its own
             x: tabList.rowX; width: tabList.width; height: (choice ? (failed ? 176 : 144) : 124) * u; radius: 24 * u; color: on ? M.card : "#18191a"
             Text { x: 24 * u; y: 12 * u; width: parent.width - 298 * u; elide: Text.ElideRight; textFormat: Text.PlainText
-                   text: repos.nameOf(modelData); color: repoRow.on ? M.text : M.text3; font.pixelSize: 29 * u }
+                   text: repos.nameOf(repoRow.one); color: repoRow.on ? M.text : M.text3; font.pixelSize: 29 * u }
             Text { x: 24 * u; y: 51 * u; width: parent.width - 298 * u; elide: Text.ElideMiddle; textFormat: Text.PlainText
-                   text: store.repoText(modelData); color: repoRow.on ? M.text2 : M.text3; font.pixelSize: 22 * u }
+                   text: store.repoText(repoRow.one); color: repoRow.on ? M.text2 : M.text3; font.pixelSize: 22 * u }
             Chip {                          // only where there is something to choose
                 id: chip
                 u: store.u
                 visible: repoRow.choice
                 x: 24 * u; y: 88 * u; most: repoRow.width - 420 * u
-                text: modelData.branch; label: "Branch: " + modelData.branch; icon: "icon-branch.png"; other: modelData.branch !== modelData.defaultBranch
+                text: repoRow.one.branch; label: "Branch: " + repoRow.one.branch; icon: "icon-branch.png"; other: repoRow.one.branch !== repoRow.one.defaultBranch
                 active: !store.busy
-                onClicked: repos.branchAsked(modelData)
+                onClicked: repos.branchAsked(repoRow.one)
             }
             Text { x: repoRow.choice && !repoRow.failed ? chip.x + chip.width + 14 * u : 24 * u; y: (!repoRow.choice ? 83 : repoRow.failed ? 137 : 96) * u
                    width: parent.width - 274 * u - x; elide: Text.ElideRight; textFormat: Text.PlainText
-                   text: repos.about(modelData)
-                   color: !repoRow.on ? M.text3 : repoRow.failed && !modelData.loaded ? M.danger : M.text2; font.pixelSize: 22 * u }
+                   text: repos.about(repoRow.one)
+                   color: !repoRow.on ? M.text3 : repoRow.failed && !repoRow.one.loaded ? M.danger : M.text2; font.pixelSize: 22 * u }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 10 * u; y: 18 * u; spacing: 4 * u
                 StoreButton {
@@ -145,22 +146,22 @@ Item {
                     width: 72 * u; height: 88 * u; kind: "icon"
                     label: "Edit"; icon: "icon-edit.png"
                     active: !store.busy
-                    onClicked: repos.editAsked(modelData.index, store.repoText(modelData))
+                    onClicked: repos.editAsked(repoRow.one.index, store.repoText(repoRow.one))
                 }
                 StoreButton {
                     u: store.u
                     width: 72 * u; height: 88 * u; kind: "icon"
                     label: "Remove"; icon: "icon-remove.png"
                     active: !store.busy
-                    onClicked: store.ask("Remove this repository?", store.repoText(modelData) + "\n\nApps already installed from it stay installed." + (store.autoAdd ? " It is not added automatically again." : ""),
-                                         "/api/repo/remove?index=" + modelData.index, "", "Remove")
+                    onClicked: store.ask("Remove this repository?", store.repoText(repoRow.one) + "\n\nApps already installed from it stay installed." + (store.autoAdd ? " It is not added automatically again." : ""),
+                                         "/api/repo/remove?index=" + repoRow.one.index, "", "Remove")
                 }
                 StoreSwitch {
                     u: store.u
                     width: 98 * u; height: 88 * u
-                    label: (repoRow.on ? "Switch off " : "Switch on ") + store.repoText(modelData)
+                    label: (repoRow.on ? "Switch off " : "Switch on ") + store.repoText(repoRow.one)
                     on: repoRow.on; active: !store.busy
-                    onClicked: store.switchRepo(modelData.index, !repoRow.on)
+                    onClicked: store.switchRepo(repoRow.one.index, !repoRow.on)
                 }
             }
         }

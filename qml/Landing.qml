@@ -29,6 +29,7 @@ Item {
 
     property var installed                        // what is installed now
     property bool quiet: false                    // nothing is shown of what goes: an update may take an app away for a moment
+    property bool watched: true                   // the list of installed apps is on the screen: only then does one that goes keep its place there
     property var stock: []                        // the same, with those that are just on their way out in their old places
     property var lost: ({})                       // the clock when each of these was gone, by its ID
     onInstalledChanged: {
@@ -40,6 +41,7 @@ Item {
             var id = stock[i].id
             if (here[id]) continue
             if (all[id] === undefined) { all[id] = start(); any = true }
+            if (!watched) continue
             var at = 0                            // behind the one that it was behind
             for (var j = 0; i > 0 && j < list.length; j++) if (list[j].id === stock[i - 1].id) at = j + 1
             list.splice(at, 0, stock[i])

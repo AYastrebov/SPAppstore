@@ -57,7 +57,7 @@ Item {
         [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); check("the question about the hardware report comes", last.visible && !!text("Never your VIN"), ""); tap("See what is sent") }],
         [idle, function () { check("it shows the report", !!text('"model_code"'), ""); tap("Back"); tap("No thanks") }],
         [function () { return s.telemetry.asked && idle() }, function () { check("a no is kept", !last.visible && !s.telemetry.on, JSON.stringify(s.telemetry)) }],
-        [function () { return read(2) }, function () { rows("apps", s.offers.length); s.tab = "installed" }],
+        [function () { return read(2) }, function () { check("reading the state does not copy it", s.st === s.st && s.apps === s.apps && s.offers === s.offers, "is a var read through an alias?"); rows("apps", s.offers.length); s.tab = "installed" }],
         [idle, function () { rows("installed", s.installed.length); s.tab = "repos" }],
         [idle, function () { rows("repositories", 2); s.addRepo("benno/ihu-games", -1) }],
         [function () { return read(3) }, function () { rows("a repository was added", 3); tap("Discover") }],
@@ -65,8 +65,8 @@ Item {
         [idle, function () { tap("Yes") }],
         [function () { return s.repos.length === 4 && idle() }, function () { tap("Close") }],
         [function () { return s.repos.length === 4 && idle() }, function () { rows("one was added from Discover", 4); s.request("POST", "/api/repo/remove?index=2", function () { s.poll() }) }],
-        [function () { return s.repos.length === 3 && idle() }, function () { rows("one was removed", 3); s.switchRepo(2, false) }],
-        [function () { return s.repos[2].on === false && idle() }, function () { rows("one was switched off", 3); check("it is off", s.repos[2].on === false, ""); s.switchRepo(2, true) }],
+        [function () { return s.repos.length === 3 && idle() }, function () { rows("one was removed", 3); sets = list().made.n; s.switchRepo(2, false) }],
+        [function () { return s.repos[2].on === false && idle() }, function () { rows("one was switched off", 3); check("it is off", s.repos[2].on === false, ""); check("its card says so, and no card was made anew for it", !!button("Switch on " + s.repoText(s.repos[2])) && list().made.n === sets, [sets, list().made.n]); s.switchRepo(2, true) }],
         [function () { return read(3) }, function () {
             var r = null; for (var i = 0; i < s.repos.length; i++) if (s.repos[i].branches && s.repos[i].branches.length > 1) r = s.repos[i]
             check("there are branches to choose from", !!r, JSON.stringify(s.repos)); last = having("repo"); if (r) last.open(r) }],
@@ -112,6 +112,7 @@ Item {
             check("an app is uninstalled, and the banner says so without a dialog", s.outcome && /removed$/.test(s.outcome.title) && !!text(s.outcome.title) && !having("selfUpdate").visible && s.removing === "", JSON.stringify(s.outcome))
             if (last > 1) rows("installed, without the one that is gone", last - 1); console.log("THE END"); Qt.quit() }]]
     property var place: null
+    property int sets: 0
     function top() { var l = list(), y = l.contentY + 12, r = l.itemAt(l.width / 2, y); return { row: l.indexAt(l.width / 2, y), y: r ? r.y - l.contentY : 999, from: l.contentY + " of " + l.originY } }       // what one sees: this Qt moves originY about
     function stays(what) { var t = top(); check(what, w.place.row > 0 && t.row === w.place.row && Math.abs(t.y - w.place.y) < 2, JSON.stringify([w.place, t])) }
     function words() { var r = []; each(s, function (c) { if (typeof c.text === "string" && c.text !== "" && c.wrapMode !== undefined && seen(c)) r.push(c.text.substr(0, 40)) }); return JSON.stringify([s.notice, r.slice(-12)]) }       // what is on the screen, the topmost last
