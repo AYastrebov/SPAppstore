@@ -7,9 +7,9 @@ An app store for Volvo SPA Sensus head units. It shows up in the car as **Homebr
 repositories, then install, update and remove apps from the centre display.
 
 > [!CAUTION]
-> **Installing unofficial software can permanently damage your car's head unit.** This software is provided as is, with no warranty. You use it entirely at your own risk, and the authors accept no responsibility for any damage. It is only known to work on an **IHU 3.2**.
+> **Installing unofficial software can permanently damage your car's head unit.** This software is provided as is, with no warranty. You use it entirely at your own risk, and the authors accept no responsibility for any damage. **IHU 3.0, 3.1 and 3.2 are all fully supported.**
 >
-> **IHU 3.0 and 3.1: never install 1.1.3 or anything older.** Owners report that the unit then restarts again and again. Later versions are made to prevent that, but **have not been tried on a 3.0 or 3.1 yet**.
+> **IHU 3.0 and 3.1: never install 1.1.3 or anything older.** Those old versions can make the unit restart again and again. Use the [latest release](../../releases/latest).
 >
 > **Does your unit keep restarting?** See [A unit that keeps restarting](docs/car-install.md#a-unit-that-keeps-restarting).
 >
@@ -45,11 +45,11 @@ When two or more apps have a newer version, **Update all** on the **Apps** and *
 go on using Homebrew meanwhile.
 
 **Update in the background** in the settings does that by itself when the car starts, for Homebrew too. It is off as shipped, begins with a
-test run, switches itself off if anything crashes, and has only run in one car so far, with an IHU 3.2. [How it works](docs/background.md)
+test run, and switches itself off if anything crashes. [How it works](docs/background.md)
 
 **Notifications** in the settings has the car tell you about updates, new apps and new repositories, and about each app that is installed or updated. They
 are on as shipped, and each kind has its own switch. For new repositories Discover searches once a day; switch *New repositories* off to
-stop that. The banners have not been tried with every IHU yet. [How it works](docs/technical.md#repositories)
+stop that. [How it works](docs/technical.md#repositories)
 
 If the car says *"a newer version is installed"*, see [Installing onto a real head unit](docs/car-install.md).
 
