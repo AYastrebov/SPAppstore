@@ -1,4 +1,5 @@
-// SPAppstore - the lines above the lists: what is going on, and what needs an answer.
+// SPAppstore - the lines above the lists: what is going on, and what needs an answer. What is only to be known is behind the
+// warning sign (WarningButton.qml).
 import QtQuick 2.0
 import "Material.js" as M
 
@@ -8,43 +9,6 @@ Column {
     property real u: store.u
 
     spacing: 10 * u
-    Rectangle {
-        visible: store.online && store.st.restartNeeded
-        width: parent.width; height: restartText.height + 24 * u; radius: 20 * u; color: M.warnCard
-        Text {
-            id: restartText
-            x: 24 * u; y: 12 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
-            color: M.onWarnCard; font.pixelSize: 24 * u
-            text: "Some changes to apps are not finished yet: they show after the next restart of the unit."
-        }
-    }
-    Rectangle {                           // updates in the background were switched off by the service: why
-        visible: store.online && store.back !== null && store.back.off !== ""
-        width: parent.width; height: Math.max(offText.height, 60 * u) + 24 * u; radius: 20 * u; color: M.warnCard
-        Text {
-            id: offText
-            x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 180 * u; wrapMode: Text.Wrap; textFormat: Text.PlainText
-            color: M.onWarnCard; font.pixelSize: 22 * u
-            text: "Updates in the background are off. " + (store.back ? store.back.off : "")
-        }
-        StoreButton {
-            u: store.u
-            anchors.right: parent.right; anchors.rightMargin: 12 * u; anchors.verticalCenter: parent.verticalCenter
-            width: 120 * u; height: 60 * u
-            label: "OK"; textSize: 24
-            onClicked: store.act("/api/background/seen")
-        }
-    }
-    Rectangle {                           // their test did not get through. While it does, nothing is said about it
-        visible: store.online && store.back !== null && store.back.state === "second" && store.back.note !== "" && store.free
-        width: parent.width; height: testText.height + 24 * u; radius: 20 * u; color: M.warnCard
-        Text {
-            id: testText
-            x: 24 * u; y: 12 * u; width: parent.width - 48 * u; wrapMode: Text.Wrap; textFormat: Text.PlainText
-            color: M.onWarnCard; font.pixelSize: 22 * u
-            text: !store.back ? "" : "The test for updates in the background did not get through. It is tried again when the car starts. " + store.back.note
-        }
-    }
     Rectangle {                           // 3.1 or 3.2?
         visible: store.online && store.ihuOpen && (store.ihuAsk || store.st.ihu === store.st.ihuCan)
         width: parent.width; height: ihuText.height + 112 * u; radius: 20 * u; color: M.card
@@ -129,16 +93,6 @@ Column {
             textSize: 24
             onClicked: store.ask("Allow internet access?", "The unit's firewall may be blocking this app. This adds a permission for outgoing secure web connections and name lookups. It covers the whole unit, not only this app. Nothing incoming is opened, and you can take it back on the Repositories tab.",
                                  "/api/allow?on=1")
-        }
-    }
-    Rectangle {
-        visible: store.online && store.upd.pending
-        width: parent.width; height: pendingText.height + 24 * u; radius: 20 * u; color: M.warnCard
-        Text {
-            id: pendingText
-            x: 24 * u; y: 12 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
-            color: M.onWarnCard; font.pixelSize: 24 * u
-            text: "An update of Homebrew is partly in place. The rest follows by itself when its files are no longer in use."
         }
     }
     Text {

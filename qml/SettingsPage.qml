@@ -154,7 +154,7 @@ Rectangle {
                     u: settings.u
                     visible: settings.s.details !== undefined
                     title: "Show app details"
-                    about: "Tap an app to see its size, IHU versions, ID, package address and more."
+                    about: "An app's page also shows its folder, the address of its package and its checksum."
                     on: store.details; active: store.online
                     onClicked: settings.flip(on, "/api/details?")
                 }

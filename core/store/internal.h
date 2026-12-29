@@ -160,6 +160,10 @@ void notify_self(const char *version);                         /* the Store upda
 void notify_off(const char *why);                              /* switches all of them off; why: for the user to read */
 void notify_json(st_buf *b);                                   /* with the lock held */
 
+/* page.c */
+int page_path(const char *from, const char *ref, char *out, u32 cap);     /* where a file below the index is; 0: not allowed */
+void page_first(int (*stopped)(void));                         /* a refresh lets a page that the user waits for go first */
+
 /* icons.c */
 int icon_png(const u8 *p, u32 n);
 

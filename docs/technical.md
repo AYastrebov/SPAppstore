@@ -69,6 +69,7 @@ cloned into `third_party/` on the first run.
 python build.py all        # PC service, unit executables, package folder
 python tests/selftest.py   # the end-to-end test (needs the openssl command)
 python tests/screen.py     # the screen, against a stand-in service (needs PySide6)
+node tests/markdown.js     # how the text of an app's page is read (needs Node)
 python tools/preview.py --demo   # try it by hand in a window, with made-up repositories for Discover (needs PySide6)
 ```
 
@@ -168,7 +169,7 @@ Homebrew is opened or updates in the background: what it asks is [above](#reposi
 [the recovery stick](background.md#the-recovery-stick) plugged in there is no notification and no such search, and all of them are switched off.
 So they are when the unit went down while one was handed over, or when that crashed the screen's program twice. The settings then say why.
 
-**The cache.** `data\listed.bin` has the apps, `data\discover.bin` what Discover found, `data\icons` the pictures. All of it can be
+**The cache.** `data\listed.bin` has the apps, `data\discover.bin` what Discover found, `data\icons` the pictures, `data\pages` the pages of apps. All of it can be
 read again: *Clear cache and logs* in the settings deletes it and does so (`core/store/cache.c`). It also
 deletes the logs in the folder all apps share, which go after some days anyway (`core/store/logs.c`; [logging.md](logging.md)). A new version of Homebrew does not use the
 two files of the one before it.
@@ -177,6 +178,13 @@ two files of the one before it.
 are there at once when Homebrew opens. Reading the repositories goes on in the background and keeps nobody waiting:
 anything the user does takes its place (`core/store/jobs.c`). A server that does not answer is given up on after about ten
 seconds and is not asked again in the same refresh.
+
+**The page of an app.** A tap on a card opens it (`qml/AppPage.qml`). If the index names Markdown files for the app, the service reads them and
+their pictures then (`core/store/page.c`: `POST /api/page/open`, `GET /api/page`, `GET /api/page/picture`), and `qml/Markdown.js` makes the text into
+blocks that `qml/Markdown.qml` shows; the Qt of the unit cannot read Markdown. The text decides nothing about what is asked for: a picture has to lie below the
+index, the service checks its size in bytes and in pixels before the screen gets it, and of the author's text only a few tags that Markdown.js writes itself reach the
+screen. Files are kept in `data\pages` (16 MB at most) with their ETag: shown at once, then asked for again. Reading a page goes before a refresh, and
+waits for an installation.
 
 **Without the screen.** Updates when the car starts, off as shipped: [background.md](background.md).
 
@@ -222,6 +230,7 @@ updates. [updating.md](updating.md) has the steps on the unit and what is still 
 | | |
 |---|---|
 | Service: repositories, HTTPS with certificate and host checks, redirects, chunked replies, download, SHA-256, unzip, install, update, uninstall, every refusal | **tested on a PC**: `tests/selftest.py` |
+| The page of an app: its texts and pictures, addresses that lead out of the repository, pictures that are too large, without a connection, during a refresh and an installation | tested on a PC, with Qt 5.1 too. **Not seen in a car** |
 | Service HTTPS against real sites, including expired, wrong-host and self-signed certificates | tested on a PC |
 | Deployment VBF writer | rebuilds VBFs that a car has installed **byte for byte**; its own output is read back by two independent readers |
 | Repository tool: `add`, `remove`, `check` of a folder and of a published repository, `test` | tested on a PC, in the same self-test |

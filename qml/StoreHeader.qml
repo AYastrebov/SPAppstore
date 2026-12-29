@@ -1,4 +1,4 @@
-// SPAppstore - the bar along the top: the name, the gear that opens SettingsPage, and the "i" that opens InfoDialog.
+// SPAppstore - the bar along the top: the name, the gear that opens SettingsPage, the "i" that opens InfoDialog, and the warning sign.
 import QtQuick 2.0
 import "Material.js" as M
 
@@ -8,6 +8,7 @@ Rectangle {
     property real u: store.u
     signal infoAsked()
     signal settingsAsked()
+    signal warningsAsked(var sign)
 
     height: 96 * u
     color: M.surface
@@ -31,6 +32,13 @@ Rectangle {
         visible: !store.compact
         anchors.right: icon.left; anchors.rightMargin: 20 * u; anchors.verticalCenter: parent.verticalCenter
         onClicked: header.settingsAsked()
+    }
+    WarningButton {
+        id: sign
+        u: store.u
+        count: store.compact ? 0 : store.warnings.length; key: store.warningKey; seen: store.warningsSeen
+        anchors.right: gear.left; anchors.rightMargin: 20 * u; anchors.verticalCenter: parent.verticalCenter
+        onClicked: header.warningsAsked(sign)
     }
     InfoButton {
         id: icon

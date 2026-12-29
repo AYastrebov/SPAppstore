@@ -157,11 +157,18 @@ def button_icons():
     d.polygon([pt(12.6, 12), pt(1, 12), pt(1, 19.5), pt(6.5, 19.5)], fill=0)
     d.polygon([pt(1.4, 11), pt(8.8, 11), pt(5.1, 15.4)], fill=255)
     d.line([pt(12.6, 7.6), pt(12.6, 12.4), pt(16, 14.6)], fill=255, width=round(2 * k), joint="curve")
+    warning, d = canvas()                                  # a triangle with round corners, and a mark in it
+    corners = ((12, 4.6), (20.6, 19.2), (3.4, 19.2))
+    d.polygon([pt(*p) for p in corners], fill=255)
+    stroke(d, *corners, corners[0], wide=3.2)
+    d.line([pt(12, 9.6), pt(12, 14)], fill=0, width=round(2.4 * k))
+    for y, r in ((9.6, 1.2), (14, 1.2), (17.6, 1.4)):
+        d.ellipse([pt(12 - r, y - r), pt(12 + r, y + r)], fill=0)
     text3 = (142, 145, 143, 0)                             # of qml/Material.js, as onGood and onInfoCard are
-    inks.update({"install": (211, 227, 253, 0), "update": (10, 56, 24, 0), "versions": (215, 227, 248, 0)})
+    inks.update({"install": (211, 227, 253, 0), "update": (10, 56, 24, 0), "versions": (215, 227, 248, 0), "warning": (255, 202, 69, 0)})
     inks.update({name: text3 for name in ("install-off", "update-off", "done", "blocked", "waiting")})
     for name, pic in (("install", install), ("install-off", install), ("update", update), ("update-off", update), ("done", check), ("blocked", blocked),
-                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("back", back), ("down", down), ("settings", gear), ("check", check), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove)):
+                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("back", back), ("down", down), ("settings", gear), ("check", check), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove), ("warning", warning)):
         out = Image.new("RGBA", (96, 96), inks.get(name, (255, 255, 255, 0)))
         out.putalpha(pic.resize((96, 96), Image.LANCZOS))
         out.save(os.path.join(APP, "qml", "icon-%s.png" % name), optimize=True)

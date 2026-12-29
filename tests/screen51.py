@@ -37,6 +37,9 @@ Item {
     function button(label) { var r = null; each(s, function (c) { if (c.label === label && c.clicked && seen(c)) r = c }); return r }
     function tap(label) { var b = button(label); check("there is a button " + label, !!b); if (b) { if (b.pressedButtons !== undefined) b.clicked(null); else b.clicked() } }
     function text(part) { var r = null; each(s, function (c) { if (typeof c.text === "string" && c.text.indexOf(part) >= 0 && c.wrapMode !== undefined && seen(c)) r = c }); return r }
+    function called(name) { var r = null; each(s, function (c) { if (c.objectName === name && seen(c)) r = c }); return r }
+    function shown() { var n = 0; each(called("appPage") || s, function (c) { if (c.sourceSize !== undefined && c.status === Image.Ready && String(c.source).indexOf("/api/page/picture") > 0) n++ }); return n }       // pictures of the page
+    property var page: null
     function list() { var r = null; each(s, function (c) { if (c.rowX !== undefined && c.sideways !== undefined && seen(c)) r = c }); return r }
     function check(what, ok, more) { console.log((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : "  -> " + more)) }
     function rows(what, n) {
@@ -68,7 +71,7 @@ Item {
             var r = null; for (var i = 0; i < s.repos.length; i++) if (s.repos[i].branches && s.repos[i].branches.length > 1) r = s.repos[i]
             check("there are branches to choose from", !!r, JSON.stringify(s.repos)); last = having("repo"); if (r) last.open(r) }],
         [idle, function () { check("the choice of a branch opens", last.visible, last + ", " + clicks + " clicks in the window, " + JSON.stringify(last.repo)); last.visible = false; s.tab = "apps" }],
-        [idle, function () { each(s, function (c) { if (c.sourcesAsked) last = c }); last.search("compass") }],
+        [idle, function () { each(s, function (c) { if (c.sourcesAsked && c.search) last = c }); last.search("compass") }],
         [idle, function () { rows("a search in the apps", 1); last.search("") }],
         [idle, function () { rows("the search is over", s.offers.length); last.filter(false) }],
         [idle, function () { rows("the filter is off", s.offers.length); last.filter(true) }],
@@ -77,9 +80,16 @@ Item {
         [function () { return !s.notify.all && idle() }, function () { check("a switch there works, and what depends on it goes", !s.notify.all && !button("New apps"), JSON.stringify(s.notify)); tap("Show notifications") }],
         [function () { return s.notify.all && idle() }, function () { check("and comes back", !!button("New apps"), ""); last.visible = false; last = having("logsAsked") }],
         [idle, function () { s.act("/api/details?on=1") }],
-        [function () { return s.details && idle() && !!button("Details of " + s.offers[0].app.name) }, function () { tap("Details of " + s.offers[0].app.name) }],
-        [idle, function () { check("a card opens, with what there is to know", !!text("App ID") && !!text("SHA-256 of the package"), ""); tap("Details of " + s.offers[0].app.name) }],
-        [idle, function () { check("and closes", !text("App ID"), ""); s.act("/api/details?on=0"); s.act("/api/allow?on=1") }],
+        [function () { return s.details && idle() && !!button("Details of Hello Sensus") }, function () { tap("Details of Hello Sensus") }],
+        [function () { page = called("appPage"); return page && !page.reading && page.words.length > 0 }, function () {
+            check("a tap on a card opens the app's page, with what there is to know", !!text("App ID") && !!text("SHA-256 of the package"), "")
+            check("what is new in the newest version is above", !!text("What's new") && !!text("Says</b> hello") && !text("The first one"), JSON.stringify(page.news))
+            check("the author's text is there, with all its kinds", !!text("first app, and a page") && !!text("Says hello") && !!text("Then that") && !!text("Look at the road") && !!text("hello = 1") && !!text("The end."), JSON.stringify(page.words))
+            var l = called("appPageList"), m = called("authorsPage"); l.contentY = Math.min(l.contentHeight - l.height, m.y) }],
+        [function () { return shown() >= 3 }, function () { check("the pictures are drawn", shown() >= 3, shown()); page.pictureAsked([page.pictures["images/one.png"], page.pictures["images/two.png"]], page.pictures["images/two.png"].url) }],
+        [function () { var v = called("picturePage"); return v && v.at === 1 }, function () { check("one of them is shown large", !!text("2 of 2"), ""); tap("Close the picture") }],
+        [idle, function () { check("and the page is there again", !called("picturePage") && !!called("appPage"), ""); tap("Close") }],
+        [idle, function () { check("and closes", !called("appPage") && !text("App ID"), ""); s.act("/api/details?on=0"); s.act("/api/allow?on=1") }],
         [function () { return !s.details && s.st.allowed && idle() }, function () { s.act("/api/background?on=1") }],
         [function () { return s.back && s.back.state === "second" && idle() }, function () { check("the test run of updates in the background gets through its first part", s.back.state === "second" && !text("did not get through"), JSON.stringify(s.back)); s.act("/api/background?on=0") }],
         [function () { return s.back.state === "off" && idle() }, function () { check("and can be switched off", s.back.state === "off", ""); last.open() }],

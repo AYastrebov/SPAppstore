@@ -18,27 +18,6 @@ ListView {
     property var keyOf: null                      // tells one row from the others, for a list whose rows change places
     property var had: null                        // the rows before
     property var rows                             // the model, for a list that stays where it is when that changes
-    property string opened: ""                    // the row that shows more of itself: one at a time
-
-    // row: has "open", and "full", which is its height then
-    function toggle(key, row) {
-        if (opened === key) { opened = ""; return }
-        opened = key
-        show.row = row; show.restart()
-    }
-    Timer {                                       // when its height is known: as much of it as there is room for
-        id: show
-        property var row: null
-        interval: 60
-        onTriggered: {
-            if (!row || !row.open || list.moving) return
-            var under = row.y + row.full - (list.contentY + list.height)
-            if (row.y >= list.contentY && under <= 0) return
-            reveal.to = row.full > list.height || row.y < list.contentY ? row.y : list.contentY + under
-            reveal.restart()
-        }
-    }
-    NumberAnimation { id: reveal; target: list; property: "contentY"; duration: 220; easing.type: Easing.OutCubic }
 
     // A new model puts a list back to its top. Apps come and go while others are being installed: that must not move what one reads
     onRowsChanged: {
@@ -77,7 +56,7 @@ ListView {
     function movedX() { return contentX < 0 ? -contentX * 1.45 : contentX }
     function clearly(far) { return movedX() * 2 > far * u && movedX() > movedY() }
 
-    onDragStarted: { back.stop(); reveal.stop(); fromY = contentY; sideways = false; scrolling = false }
+    onDragStarted: { back.stop(); fromY = contentY; sideways = false; scrolling = false }
     onContentYChanged: if (dragging && !sideways && !scrolling && movedY() > 14 * u && movedY() > movedX()) scrolling = true
     onContentXChanged: if (dragging && !sideways && !scrolling && clearly(24)) sideways = true
     onDragEnded: {

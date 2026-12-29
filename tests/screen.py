@@ -23,11 +23,14 @@ from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
 from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import part_pages  # noqa: E402  (its pictures)
+
 QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qml", "main.qml")
 svc = {"looks": 0, "states": [], "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
@@ -130,13 +133,28 @@ class Service(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if self.path.startswith("/api/page/picture"):
+            data = part_pages.png(400, 300, 40 + 50 * int(re.search(r"n=(\d+)", self.path).group(1)))
+            svc["shots"] = svc.get("shots", []) + [self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path.startswith("/api/page?"):
+            p = dict(svc["page"])
+            if self.path.endswith("have=%d" % p["rev"]):
+                del p["page"], p["changes"]
+            self.answer(p)
+            return
         if self.path.startswith("/api/discover/apps"):
             svc["gets"] = svc.get("gets", []) + [self.path]
             self.answer({"apps": [{"id": "0x%08X" % (0x70 + i), "name": n, "supported": not i, "summary": s} for i, (n, s) in enumerate((("Weather", "The weather where you are, told in a sentence that needs more than one line on this screen."), ("Radio", "Plays <b>radio</b>."), ("Bare", "")))]})
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "canLeave": True, "stayed": svc.get("stayed", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": False, "allowed": True,
+            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "canLeave": True, "stayed": svc.get("stayed", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": svc.get("restart", False), "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -194,6 +212,15 @@ def main():
                     return p.x(), QPoint(int(p.x() + i.width() / 2), int(p.y() + i.height() / 2))
                 todo += i.childItems()
         raise LookupError(label)
+
+    def button_item(label):
+        todo = [plane]
+        while todo:
+            i = todo.pop()
+            if i.isVisible():
+                if label in (i.property("label"), i.property("text")):
+                    return i
+                todo += i.childItems()
 
     def reach(label):
         """scrolls the settings to the line that has this"""
@@ -618,6 +645,118 @@ def main():
                 return [o["app"]["name"] for o in variant(i.property("shown"))]
             todo += i.childItems()
 
+    def page_checks():
+        """the page of an app, with what its author wrote"""
+        ref = lambda n, st="ready": {"state": st, "w": 400 if st == "ready" else 0, "h": 300 if st == "ready" else 0, "url": "/api/page/picture?n=%d&v=1" % n if st == "ready" else "", "ref": "shots/%d.png" % n}
+        page = lambda: named("appPage")
+        was = {k: svc.get(k) for k in ("apps", "installed", "newest", "repos")}
+        svc.update(newest=True, repos=[{"index": 0, "on": True, "apps": 1, "loaded": True, "url": "u", "label": "ann/apps", "name": "Ann's apps", "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""}])
+        svc["apps"] = []
+        svc["apps"].append(dict(repo=0, size=1, conflict="", icon="", id="0x00000077", name="Paged", author="Ann", version="3.0", versionCode=30, state="update", installedVersion="1.0", supported=True, madeFor=True, ihu="", page=True, summary="In short.", versions=[]))
+        svc["installed"] = [{"id": "0x00000077", "name": "Paged", "version": "1.0", "versionCode": 10, "icon": "", "repo": "u", "repoLabel": "ann/apps", "previous": None}]
+        long = "\n\n".join("Paragraph %d of a page that is longer than the screen, and so has to be pushed up." % i for i in range(30))
+        svc["page"] = {"repo": svc["apps"][-1]["repo"], "id": "0x00000077", "rev": 5, "loading": True, "waits": False, "error": "", "page": "", "changes": "", "pictures": []}
+        wait(2)
+        tap("Apps")
+        n = len(svc["posts"])
+        tap("Details of Paged")
+        check("page: the service is asked for the author's page", svc["posts"][n:] == ["/api/page/open?repo=%d&id=0x00000077" % svc["apps"][-1]["repo"]], svc["posts"][n:])
+        wait(0.4)
+        check("page: until it is there the summary stands in for it", "In short." in texts(page()) and named("loadingPage") is not None, texts(page()))
+        svc["page"].update(rev=6, page="# Paged\n\nHello <script>x</script> **there**.\n\n![One](shots/0.png)\n![Two](shots/1.png)\n\n- An item\n\n![Gone](shots/2.png)\n\n" + long + "\n\n![Last](shots/3.png)",
+                           changes="## 3.0\n- Third\n\n## 2.0\n- Second\n\n## 1.0\n- First", pictures=[ref(0, "waits"), ref(1), ref(2, "none"), ref(3)])
+        wait(1)
+        t = texts(page())
+        check("page: and the outline of a page is gone once it is there", named("loadingPage") is None)
+        check("page: then the author's text, without its title, which is there already", any(x.startswith("Hello") and "<b>there</b>" in x for x in t) and "In short." not in t and t.count("Paged") <= 2 and "An item" in t, t)
+        check("page: and what is new in the newest version, no older ones", {"What's new", "3.0", "Third"} <= set(t) and not {"Second", "First"} & set(t), t)
+        check("page: nothing that the author wrote gets through as markup", not any("<script" in x for x in t), t)
+        check("page: a picture that cannot be shown is named", "Picture not shown: Gone" in t, t)
+        tap("Show more")
+        check("page: all versions on request", {"Third", "Second", "First"} <= set(texts(page())), texts(page()))
+        tap("Show less")
+        check("page: and only the newest again", "Third" in texts(page()) and "Second" not in texts(page()), texts(page()))
+        title = named("pageTitle")
+        check("page: at the top the bar has no title: it is below", title.opacity() == 0, title.opacity())
+        flick = named("appPageList")
+        flick.setProperty("contentY", named("authorsPage").y())
+        wait(0.5)
+        check("page: a picture is read once it is known, and one far below is not yet", {re.search(r"n=(\d)", x).group(1) for x in svc.get("shots", [])} == {"1"}, svc.get("shots"))
+        svc["page"]["pictures"][0] = ref(0)
+        svc["page"]["loading"] = False
+        wait(1)
+        todo, strips = [page()], []
+        while todo:
+            i = todo.pop()
+            todo += i.childItems()
+            strips += [i] if i.objectName() == "pictureStrip" and i.isVisible() else []
+        strip = max(strips, key=lambda i: i.property("contentWidth"))
+        check("page: the other one comes in beside it, and the first is not read again", [re.search(r"n=(\d)", x).group(1) for x in svc["shots"]] == ["1", "0"] and strip.property("contentWidth") > 500, svc["shots"])
+        check("page: further down the bar has the app's picture and name", title.opacity() == 1 and {"P", "Paged"} <= set(texts(title)), (title.opacity(), texts(title)))
+        picture("page-text")
+        states = len(svc["posts"])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, strip.mapToScene(QPointF(60, 60)).toPoint())
+        wait(0.6)
+        large = named("picturePage")
+        check("page: a tap shows a picture as large as the screen", large is not None and "1 of 2" in texts(large), large and texts(large))
+        picture("page-picture")
+        tap("Close the picture")
+        check("page: and back to the same place", named("picturePage") is None and page() is not None and flick.property("contentY") > 0 and len(svc["posts"]) == states)
+        flick.setProperty("contentY", flick.property("contentHeight") - flick.height())
+        wait(0.6)
+        check("page: at the end the last picture is read, too", any("n=3" in x for x in svc["shots"]), svc["shots"])
+        flick.setProperty("contentY", 0)
+        wait(0.3)
+        picture("page")
+        n = len(svc["posts"])
+        tap("Update")
+        wait(0.6)
+        if there("Yes"):
+            tap("Yes")
+            wait(0.3)
+        check("page: its button updates the app, and the page stays", [p for p in svc["posts"][n:] if p.startswith("/api/queue?apps=")] == ["/api/queue?apps=%d:0x00000077" % svc["apps"][-1]["repo"]] and page() is not None, svc["posts"][n:])
+        svc["queue"] = []
+        plane.setProperty("layoutState", 2)
+        wait(0.3)
+        plane.setProperty("layoutState", 3)
+        wait(1)
+        check("page: it is there again after the car's home screen", page() is not None)
+        tap("Close")
+
+        # ---- it grows out of its card, and goes back there
+        card = button("Details of Paged")[1]
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, card)
+        steps, end = [], time.time() + 1
+        while time.time() < end and (not steps or steps[-1][0] < 1):
+            wait(0.02)
+            icon = named("flyingIcon")
+            steps.append((page().property("grown"), icon and round(icon.width())))
+        sizes = [w for _, w in steps if w]
+        check("page: it opens in steps, and the picture grows with it", len([g for g, _ in steps if 0 < g < 1]) >= 3 and steps[-1] == (1, None) and sizes == sorted(sizes) and len(set(sizes)) >= 3, steps)
+        page().setProperty("origin", None)
+        QMetaObject.invokeMethod(page(), "close")
+        QMetaObject.invokeMethod(page(), "close")
+        wait(0.5)
+        check("page: closing it twice does no harm, also without a card to go back to", page() is None)
+        QMetaObject.invokeMethod(store, "openPage", Q_ARG("QVariant", "0x00000077"), Q_ARG("QVariant", "Paged"))
+        QMetaObject.invokeMethod(page(), "close")
+        wait(0.4)
+        check("page: closed before it was open, it is gone", page() is None)
+        tap("Details of Paged")
+        QMetaObject.invokeMethod(page(), "close")
+        wait(0.05)
+        QMetaObject.invokeMethod(store, "openPage", Q_ARG("QVariant", "0x00000077"), Q_ARG("QVariant", "Paged"))
+        wait(0.7)
+        check("page: opened while it closes, it stays, with its text", page() is not None and page().property("grown") == 1 and any(x.startswith("Hello") for x in texts(page())), page() and texts(page()))
+        tap("Close")
+        svc["page"].update(rev=7, page="", changes="", pictures=[], error="Cannot reach x")
+        tap("Details of Paged")
+        wait(0.8)
+        check("page: one that cannot be read says why, with the summary", "The author's page could not be read: Cannot reach x" in texts(page()) and "In short." in texts(page()), texts(page()))
+        tap("Close")
+        svc.update(was)
+        wait(2)
+
     def app_checks():
         def app(repo, n, name, code, state="available", **more):
             return dict({"repo": repo, "id": "0x%08X" % n, "size": 5000, "versionCode": code, "state": state, "name": name, "version": "%d.0" % code, "summary": "What it does", "author": "",
@@ -701,42 +840,38 @@ def main():
 
         # ---- the card says little, unless the settings ask for more
         check("a card says neither the size nor an IHU version that is this car's", not [x for x in texts(plane) if "kB" in x or "MB" in x or "IHU 3.0, 3.1" in x], texts(plane))
-        check("a card cannot be opened as long as the settings do not ask for it", not [x for x in labels(plane) if x.startswith("Details of")])
+        list_page = lambda: named("appPage")
+        tap("Details of weather")
+        check("a tap on a card opens the app's page", list_page() is not None and {"weather", "Close"} <= set(texts(list_page()) + labels(list_page())), texts(plane))
+        check("without a page of its author's nothing is asked for", not [p for p in svc["posts"] if "/api/page" in p], svc["posts"][-3:])
+        check("the page says nothing technical, unless the settings ask for it", "App ID" in texts(list_page()) and "SHA-256 of the package" not in texts(list_page()), texts(list_page()))
+        tap("Close")
+        check("and closes", list_page() is None)
         svc["details"] = True
         svc["apps"][2].update(url="https://x.example/packages/long-name-of-a-package-1.0.zip", sha256="ab" * 32, folder="", versions=[{"version": "0.9", "versionCode": 9, "size": 1, "supported": True}], summary="A summary that goes on for longer than the two lines there are, so that its end has to be cut off, and can only be read where the card is opened. This is its very end.")
         wait(2)
         name = svc["apps"][2]["name"]
-        opened = lambda: [x for x in texts(plane) if x == "SHA-256 of the package"]
-        check("with details on, every card can be opened", there("Details of " + name) and not opened(), labels(plane))
         tap("Details of " + name)
         wait(0.6)
-        t = texts(plane)
-        check("an open card says all there is to know", {"Download size", "Made for", "App ID", "Repository", "Older versions", "0.9", "ab" * 32, "https://x.example/packages/long-name-of-a-package-1.0.zip", "No"} <= set(t) and
+        t = texts(list_page())
+        check("with details on, the page says all there is to know", {"Download size", "Made for", "App ID", "Repository", "Older versions", "0.9", "ab" * 32, "https://x.example/packages/long-name-of-a-package-1.0.zip", "No"} <= set(t) and
               any(x.endswith("This is its very end.") for x in t), t)
         check("what is not known is left out", "Folder on the unit" not in t, t)
         picture("apps-details")
-        tap("Details of " + name)
-        wait(0.6)
-        tap("Details of weather")
-        wait(0.6)
-        tap("Details of " + name)
-        wait(0.6)
-        check("one card is open at a time", len(opened()) == 1 and "ab" * 32 in texts(plane), texts(plane))
-        tap("Details of " + name)
-        wait(0.6)
-        check("a second tap closes it", not opened(), texts(plane))
+        tap("Close")
         svc["installed"] = [have(0xABC3, "Radio", 1, "bob/apps")]
         svc["installed"][0]["folder"] = "\\HDD3\\Qt\\0x0000ABC3"
         wait(2)
         tap("Installed")
         tap("Details of Radio")
         wait(0.6)
-        t = texts(plane)
+        t = texts(list_page())
         check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "J\u00fcrgen"} <= set(t), t)
         picture("installed-details")
         svc.update(details=False, installed=[])
         wait(2)
-        check("switched off, an open card closes", not opened() and not [x for x in labels(plane) if x.startswith("Details of")], texts(plane))
+        check("an app that is gone leaves its page as it was, without the button to uninstall it", list_page() is not None and not there("Uninstall") and "SHA-256 of the package" not in texts(list_page()), texts(list_page()))
+        tap("Close")
         tap("Apps")
         tap("Search")
         for c in "radar":
@@ -1178,14 +1313,35 @@ def main():
         wait(2)
         picture("background-settings")
         tap("Close")
-        check("when the test did not get through, the page says so and why", any("did not get through" in x and "no answer" in x for x in texts(plane)), texts(plane))
+        sign, panel = named("warningIcon"), lambda: named("warningPanel")
+        check("when the test did not get through, there is a warning sign, and nothing over the lists", sign is not None and sign.property("fresh") and not any("did not get through" in x for x in texts(plane)), texts(plane))
+        gear = named("settingsIcon")
+        check("beside the gear, at its height", 0 < gear.mapToScene(QPointF(0, 0)).x() - sign.mapToScene(QPointF(sign.width(), 0)).x() < 40 and abs(gear.mapToScene(QPointF(0, 0)).y() - sign.mapToScene(QPointF(0, 0)).y()) < 2)
+        tap_item("warningIcon")
+        check("a tap on it says so and why", any("did not get through" in x for x in texts(panel())) and any("no answer" in x for x in texts(panel())) and not sign.property("fresh"), texts(panel()))
         picture("background-failed")
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 900))
+        wait(0.4)
+        check("a touch beside it closes it, and nothing below is touched", panel() is None and named("warningIcon") is not None and named("appPage") is None)
+        moved = lambda sec: max([abs(named("warningSign").rotation()) for i in range(int(sec / 0.02)) if wait(0.02) is None])
+        check("looked at, it keeps still", moved(1) == 0)
+        svc["restart"] = True
+        far = moved(2.5)
+        check("the sign shakes when there is news", far > 4, far)
+        check("another warning is news, and they are counted", sign.property("count") == 2 and sign.property("fresh") and "2" in texts(sign), (sign.property("count"), texts(sign)))
+        tap_item("warningIcon")
+        check("both are in the box", {"Restart to finish", "The background test did not get through"} <= set(texts(panel())), texts(panel()))
+        picture("warnings")
+        svc["restart"] = False
         svc["background"] = dict(blank, state="on")
-        wait(2)
+        wait(2.4)
+        check("once nothing is left, the box and the sign go", panel() is None and named("warningIcon") is None)
         check("nothing of it is on the page while all is well", not any("Test run" in x or "in the background" in x for x in texts(plane)), texts(plane))
         svc["background"] = dict(blank, off="The unit was switched off, or something crashed, during this step: Updating Radio. To be safe nothing of Homebrew starts with the car any more.")
         wait(2)
-        check("when a crash switched them off, the page says so and why", any(x.startswith("Updates in the background are off.") and "Updating Radio" in x for x in texts(plane)), texts(plane))
+        check("when a crash switched them off, the sign is there again", named("warningIcon") is not None and not any("Updating Radio" in x for x in texts(plane)), texts(plane))
+        tap_item("warningIcon")
+        check("with the reason behind the sign", "Updates in the background are off" in texts(panel()) and any("Updating Radio" in x for x in texts(panel())), texts(panel()))
         picture("background-off")
         tap("OK")
         check("until it was read", "/api/background/seen" in svc["posts"])
@@ -1743,6 +1899,20 @@ def main():
         wait(2)
         check("home screen: the refresh is one line", "Reading n" in texts(plane) and "Refreshing" not in texts(plane) and 0 < banner.height() < 60, (texts(plane), banner.height()))
         picture("small-refreshing")
+        svc["restart"] = True
+        wait(2.4)
+        sign = named("warningIcon")
+        edge = lambda i, x: i.mapToScene(QPointF(x, 0))
+        word = button_item("Repositories")
+        tabs = edge(word, word.width()).x()
+        check("home screen: the warning sign is beside the gear, below the unit's banner, and on no tab", 499 < edge(sign, 0).y() < 600 and tabs <= edge(sign, 0).x() and edge(sign, sign.width()).x() < edge(named("settingsIcon"), 0).x(), (tabs, edge(sign, 0).x()))
+        tap_item("warningIcon")
+        ys = [i.mapToScene(QPointF(0, i.height())).y() for i in [named("warningPanel").childItems()[-1]]]
+        check("home screen: its box fits", "Restart to finish" in texts(named("warningPanel")) and ys[0] < 896, ys)
+        picture("small-warnings")
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 880))
+        wait(0.4)
+        svc["restart"] = False
         svc.update({"phase": "x", "job-app": "A", "until": 0, "long": 0.4})
         wait(2.2)
         for name in ("Repositories", "Installed", "Apps"):
@@ -1925,8 +2095,8 @@ def main():
         svc["telemetry"] = None
         wait(2)
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks)))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "retry")):
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks)))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself

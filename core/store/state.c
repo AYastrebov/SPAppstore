@@ -99,6 +99,7 @@ void store_state_json(st_buf *b)
     sb_str(b, ",\"author\":"); sb_json(b, a->author);
     ihu_text(a->ihu, label, sizeof label);
     sb_fmt(b, ",\"supported\":%s,\"madeFor\":%s,\"ihu\":\"%s\"", ihu_ok(a) ? "true" : "false", ihu_made_for(a) ? "true" : "false", a->ihu == IHU_ALL ? "" : label);
+    sb_fmt(b, ",\"page\":%s", a->page[0] || a->changes[0] ? "true" : "false");       /* it has one from its author */
     sb_str(b, ",\"installedVersion\":"); sb_json(b, s ? s->version : "");
     sb_str(b, ",\"conflict\":"); sb_json(b, other ? other->name : "");
     versions_json(b, "versions", a->repo, a->id);

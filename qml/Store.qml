@@ -29,6 +29,9 @@ Rectangle {
     }
     Timer { id: lookAgain; interval: 20000; onTriggered: refresh.want("auto") }
     signal fullScreenAsked()
+    function openPage(id, name) { appPage.open(id, name, null, null) }        // all there is to know of an app (AppPage.qml)
+    property string flying: appPage.visible && appPage.flies ? "" + appPage.appId : ""      // the app whose picture is on its way: not on its card, too
+    function openPageFrom(id, name, card, face) { appPage.open(id, name, card, face) }        // the same, out of its card in a list
     property alias st: service.st                 // last state from the service
     property alias online: service.online
     property string tab: "apps"
@@ -206,7 +209,7 @@ Rectangle {
     }
     function offerShare() {
         if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || refresh.next !== "none" || lookedAt === 0) return
-        if (progress.visible || confirm.visible || settings.visible || info.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
+        if (progress.visible || confirm.visible || settings.visible || info.visible || appPage.visible || warningPanel.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
             || sourceChoice.visible || branchChoice.visible || versionChoice.visible || logs.visible) return
         shareAsked = true
         share.ask()
@@ -537,7 +540,7 @@ Rectangle {
         for (var i = 0; list && i < list.length; i++) out.push(list[i].version)
         return out.join(", ")
     }
-    // what a card says when it is opened. app: as a repository lists it, or null; item: as it is installed, or null
+    // what the page of an app says at its end. app: as a repository lists it, or null; item: as it is installed, or null
     function factsOf(app, item, unread) {
         var r = app ? repos[app.repo] : null, out = [], id = (app || item).id
         if (app) out.push([item ? "Newest version" : "Version", app.version + " (number " + app.versionCode + ")"])
@@ -565,6 +568,22 @@ Rectangle {
         var s = jobSays()
         return s.title + ": " + s.detail + (s.count !== "" ? "  " + s.count : "")
     }
+
+    // What is not as it should be, but asks for nothing: behind the warning sign. done: tells the service that it was read
+    property var warnings: warningsNow()
+    property string warningKey: { var k = ""; for (var i = 0; i < warnings.length; i++) k += warnings[i].title + "|" + warnings[i].text + "|"; return k }
+    property string warningsSeen: ""
+    function warningsNow() {
+        var out = []
+        if (!online || !st) return out
+        if (st.restartNeeded) out.push({ "title": "Restart to finish", "text": "Some changes to apps are not finished yet: they show after the next restart of the unit.", "done": "" })
+        if (upd.pending) out.push({ "title": "Homebrew is partly updated", "text": "The rest of the update follows by itself when its files are no longer in use.", "done": "" })
+        if (back !== null && back.off !== "") out.push({ "title": "Updates in the background are off", "text": back.off, "done": "/api/background/seen" })
+        if (back !== null && back.state === "second" && back.note !== "" && free)     // while the test goes well nothing is said about it
+            out.push({ "title": "The background test did not get through", "text": "It is tried again when the car starts. " + back.note, "done": "" })
+        return out
+    }
+    function showWarnings(sign) { warningsSeen = warningKey; warningPanel.open(sign) }
 
     // the switch in the settings for updates without the screen
     function backText() {
@@ -625,7 +644,7 @@ Rectangle {
     }
 
     // not in the place on the home screen: the unit's own banner has the name there, and every line counts
-    StoreHeader { id: header; store: root; visible: !root.widget || root.compact; width: parent.width; onInfoAsked: info.open(); onSettingsAsked: settings.open() }
+    StoreHeader { id: header; store: root; visible: !root.widget || root.compact; width: parent.width; onInfoAsked: info.open(); onSettingsAsked: settings.open(); onWarningsAsked: root.showWarnings(sign) }
     BottomBar {
         id: bottomBar
         store: root
@@ -647,8 +666,16 @@ Rectangle {
         visible: !root.compact
         anchors.top: header.visible ? header.bottom : parent.top; anchors.bottom: bottomBar.top; width: parent.width
 
-        StoreTabs { id: tabs; store: root; width: parent.width - (header.visible ? 0 : 180 * u) }
+        StoreTabs { id: tabs; store: root; width: parent.width - (header.visible ? 0 : (root.warnings.length > 0 ? 260 : 180) * u) }
+        WarningButton {
+            id: smallSign
+            u: root.u
+            count: header.visible ? 0 : root.warnings.length; key: root.warningKey; seen: root.warningsSeen
+            anchors.right: smallGear.left; anchors.rightMargin: 20 * u; anchors.verticalCenter: tabs.verticalCenter
+            onClicked: root.showWarnings(smallSign)
+        }
         SettingsButton {
+            id: smallGear
             u: root.u
             visible: !header.visible
             anchors.right: infoButton.left; anchors.rightMargin: 20 * u; anchors.verticalCenter: tabs.verticalCenter
@@ -682,6 +709,15 @@ Rectangle {
 
     // ---- over everything else; the settings first: what is asked from there comes over them ----
     SettingsPage { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
+    WarningPanel { id: warningPanel; anchors.fill: parent; store: root }
+    AppPage {
+        id: appPage
+        anchors.fill: parent; store: root
+        onSourcesAsked: sourceChoice.open(offer)
+        onVersionsAsked: versionChoice.open(root.versionsOf(item))
+        onPictureAsked: pictures.open(all, url)
+    }
+    PicturePage { id: pictures; anchors.fill: parent; u: root.u; api: root.api }
     UsbDialog { id: usbList; anchors.fill: parent; store: root }
     DiscoverDialog { id: discoverList; anchors.fill: parent; store: root; onSearchAsked: searchKeys.ask(discoverList) }
     SourceDialog { id: sourceChoice; anchors.fill: parent; store: root }

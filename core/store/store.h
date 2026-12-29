@@ -15,6 +15,7 @@
 #define ST_MAX_OLD 160             /* older versions, of all apps together */
 #define ST_MAX_OLD_EACH 12         /* and of one app */
 #define ST_REPO_SELF 0xFFFFFFFFu   /* "repo" of the Store's own older versions, from its update source */
+#define ST_PAGE_PATH 120           /* where a page, or a picture in it, is in its repository */
 #define ST_INDEX_MAX (512u * 1024u)        /* largest repository index accepted */
 #define ST_PKG_MAX (400u * 1024u * 1024u)  /* largest package accepted */
 
@@ -40,6 +41,7 @@ typedef struct {
   u32 version_code, size;
   char icon[300];             /* the picture the index names, or "" */
   int has_icon;               /* a picture of it is there (icons.c) */
+  char page[ST_PAGE_PATH], changes[ST_PAGE_PATH];      /* the Markdown files the index names, from there; or "" (page.c) */
   u32 ihu;                    /* IHU_* bits of the unit versions it is made for; IHU_ALL when the index names none */
 } st_app;
 #define IHU_30 1u
@@ -160,6 +162,11 @@ void icons_known(st_app *list, u32 n);                /* sets has_icon */
 void icons_start(void);                               /* fetches the missing ones, in the background */
 void icon_json(st_buf *b, const st_app *a, st_inst *s);
 u8 *icon_bytes(u32 repo, u32 id, u32 *n);
+
+/* ---- the page of an app (page.c) ------------------------------------------- */
+const char *page_open(u32 repo, u32 id);              /* reads what its author wrote, in the background; 0, or why not */
+void page_json(st_buf *b, u32 rev);
+const u8 *page_picture(u32 n, u32 crc, u8 **all, u32 *size, const char **type);
 
 /* ---- from a USB stick (usb.c) ----------------------------------------------- */
 #define USB_AGAIN 0

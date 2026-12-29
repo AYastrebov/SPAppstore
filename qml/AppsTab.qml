@@ -85,17 +85,13 @@ Item {
             property bool conflict: app.state === "conflict"         // another app with the same ID is installed
             property var queued: store.queuedAs(app)                 // its place among those being installed one after the other, or null
             property bool several: modelData.same.length > 1 && app.state !== "self" && app.state !== "foreign"
-            property string key: app.id + " " + app.name.toLowerCase()
-            property bool open: store.details && tabList.opened === key
-            property real low: 2 * Math.round((several ? 109 : 86) * u)          // its height when it is closed
-            property real full: low + (open ? more.height + 24 * u : 0)
+            property real low: 2 * Math.round((several ? 109 : 86) * u)
             property string otherIhu: app.madeFor === false && app.ihu ? "For IHU " + app.ihu : ""      // said only where it is not this car's
-            x: tabList.rowX; width: tabList.width; height: full; radius: 24 * u; color: unsupported ? M.cardOff : M.card; clip: true
-            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            x: tabList.rowX; width: tabList.width; height: low; radius: 24 * u; color: unsupported ? M.cardOff : M.card; clip: true
             Rectangle { anchors.fill: parent; radius: parent.radius; color: M.primary; opacity: touch.pressed ? 0.08 : 0
                         Behavior on opacity { NumberAnimation { duration: 140 } } }
-            MouseArea { id: touch; property string label: "Details of " + app.name; visible: store.details; width: parent.width; height: appRow.low; onClicked: tabList.toggle(appRow.key, appRow) }
-            LetterIcon { u: store.u; size: 88; x: 20 * u; y: Math.round((appRow.low - height) / 2)
+            MouseArea { id: touch; property string label: "Details of " + app.name; anchors.fill: parent; onClicked: store.openPageFrom(app.id, app.name, appRow, face) }
+            LetterIcon { id: face; u: store.u; size: 88; opacity: store.flying === "" + app.id ? 0 : 1; x: 20 * u; y: Math.round((appRow.low - height) / 2)
                          picture: store.pictureOf(app); name: app.name; appId: app.id; dim: appRow.unsupported }
             Column {
                 x: 128 * u; y: Math.round((appRow.low - height) / 2); width: parent.width - 244 * u; spacing: 5 * u
@@ -161,15 +157,7 @@ Item {
                 waiting: !!appRow.queued && appRow.queued.state === "waiting"; part: !!appRow.queued && !waiting ? store.loaded : -1
                 label: !appRow.queued ? "" : waiting ? "Waiting" : appRow.queued.update ? "Updating" : "Installing"
             }
-            property real signY: Math.round(low / 2 - (store.details ? 57 : 38) * u)        // higher where the arrow is below it
-            Chevron { u: store.u; visible: store.details; open: appRow.open; anchors.right: parent.right; anchors.rightMargin: Math.round(40 * u); y: Math.round(appRow.low / 2 + 25 * u) }
-            AppDetails {
-                id: more
-                u: store.u
-                visible: appRow.open
-                x: 24 * u; y: appRow.low; width: parent.width - 48 * u
-                facts: appRow.open ? store.factsOf(app, appRow.conflict || app.state === "foreign" ? null : store.installedItem(app.id), about.truncated || about.text !== app.summary) : []
-            }
+            property real signY: Math.round(low / 2) - Math.round(38 * u)
         }
         Text {
             visible: store.online && appsTab.shown.length === 0 && (store.offers.length > 0 || store.jobText() === "")

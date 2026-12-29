@@ -171,6 +171,20 @@ static void handle(int s)
     else { status = 404; result(&out, "No picture."); }
     pl_free(pic);
   }
+  else if (st_eq(path, "/api/page")) {
+    if (!query(q, "have", arg, sizeof arg) || !st_parse_u32(arg, &v)) v = 0;
+    page_json(&out, v);
+  }
+  else if (st_eq(path, "/api/page/picture")) {
+    u8 *all = 0;
+    const u8 *pic = 0;
+    u32 crc;
+    char hex[20] = "0x";
+    if (query(q, "n", arg, sizeof arg) && st_parse_u32(arg, &v) && query(q, "v", hex + 2, sizeof hex - 2) && st_parse_u32(hex, &crc)) pic = page_picture(v, crc, &all, &n, &type);
+    if (pic) sb_add(&out, pic, n);
+    else { status = 404; result(&out, "No picture."); }
+    pl_free(all);
+  }
   else if (!post) { status = 404; result(&out, "Unknown address."); }
   else if (st_eq(path, "/api/refresh")) {
     int bad;
@@ -178,6 +192,10 @@ static void handle(int s)
     bad = store_start_refresh(!query(q, "auto", arg, sizeof arg));
     if (!bad) { auto_look(); notify_search(); }
     result(&out, bad ? "Another job is running." : 0);
+  }
+  else if (st_eq(path, "/api/page/open")) {
+    if (!query(q, "repo", arg, sizeof arg) || !st_parse_u32(arg, &v) || !query(q, "id", arg, sizeof arg) || !st_parse_u32(arg, &id)) result(&out, "Which app?");
+    else result(&out, page_open(v, id));
   }
   else if (st_eq(path, "/api/cache/clear")) result(&out, store_cache_clear());
   else if (st_eq(path, "/api/discover")) result(&out, discover_look(query(q, "again", arg, sizeof arg) && st_eq(arg, "1")));

@@ -40,7 +40,8 @@ To find apps, open **Repositories** and press **Discover**: it lists public repo
 **Add repositories automatically**, on the same tab and in the settings, adds everything Discover finds, whenever Homebrew is opened. It is off
 as shipped, and installs nothing. A repository you remove is not added again.
 
-On the **Apps** tab, tap every app you want: they are downloaded and installed one after the other, and each shows how far it is.
+On the **Apps** tab, tap the button of every app you want: they are downloaded and installed one after the other, and each shows how far it is. A tap on the app itself opens its page: what is new, and what its author
+wrote and shows about it.
 When two or more apps have a newer version, **Update all** on the **Apps** and **Installed** tabs updates them one after the other. You can
 go on using Homebrew meanwhile.
 
