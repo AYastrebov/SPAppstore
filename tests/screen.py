@@ -2220,7 +2220,6 @@ def main():
             plane.setProperty(k, 0)
         plane.setProperty("layoutState", 3)
         wait(1)
-        svc["offline"] = True
 
 
     def fold_checks(short=False):
