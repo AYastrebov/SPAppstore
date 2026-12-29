@@ -262,7 +262,7 @@ new ones. `remove myrepo "App name"` takes an app out; units that have it instal
 ## Older versions
 
 The version an `add` replaces stays in the repository, and people can go back to it: in
-Homebrew, **Installed**, **Versions**. An app without older versions has no such button.
+Homebrew, **Apps**, **Manage**, **Versions**. An app without older versions has no such button.
 
 ```sh
 python tools/repo-tool.py add    myrepo old/my-app-1.0.0.zip --version 1.0.0 --older   # one from before the one listed

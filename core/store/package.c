@@ -140,6 +140,7 @@ static int sink_file(void *ctx, const u8 *p, u32 n)
   dl_ctx *d = ctx;
   u32 k = d->skip < n ? d->skip : n;
   d->skip -= k; p += k; n -= k;
+  if (job_cancelled()) return 1;
   if (!n) return 0;
   if (pl_write(d->f, p, n)) { d->failed = 1; return 1; }
   d->have += n;
@@ -156,7 +157,7 @@ static int sink_file(void *ctx, const u8 *p, u32 n)
 static int download(const st_app *app, dl_ctx *d, char *err, u32 errcap)
 {
   st_sink sink;
-  u32 all, idle = 0, had;
+  u32 all, idle = 0, had, t;
   for (all = 0; ; all++) {
     int rc;
     memset(&sink, 0, sizeof sink);
@@ -165,12 +166,14 @@ static int download(const st_app *app, dl_ctx *d, char *err, u32 errcap)
     if (had) { sink.from = had; sink.count = app->size - had; sink.skip = &d->skip; sink.skip_max = had; }
     d->skip = 0;
     rc = http_get(app->url, &sink, err, errcap);
+    if (job_cancelled()) return -1;
     if (!rc || d->failed || !d->have || d->have >= app->size) return rc;
     if (sink.status && sink.status != 200 && sink.status != 206 && sink.status < 500) return rc;      /* the server does not want to */
     idle = d->have > had ? 0 : idle + 1;
     if (idle >= TRIES || all >= TRIES_ALL) return rc;
     pl_log("the download broke off at %u of %u bytes (%s); it goes on from there", d->have, app->size, err);
-    pl_sleep(1000u << idle);
+    for (t = 0; t < 10u << idle && !job_cancelled(); t++) pl_sleep(100);
+    if (job_cancelled()) return -1;
   }
 }
 
@@ -234,12 +237,15 @@ const char *get_package(u32 job, const st_app *app, pkg_info *info, char *err, u
   memset(&dl, 0, sizeof dl);
   dl.f = pl_open(pkg, 1);
   if (!dl.f) return "The download file could not be created.";
+  http_cancel(job_cancelled);                         /* the network is this job's now (net_begin) */
   rc = download(app, &dl, err, errcap);
+  http_cancel(0);
   pl_close(dl.f);
+  if (job_cancelled()) { pl_rmtree(tmp); return JOB_CANCELLED; }
   if (dl.failed) return "Writing the download failed (is the unit's storage full?).";
   if (rc) return err;
   if (dl.have != app->size) return "The download does not have the size the repository lists.";
-  job_phase(job, "verifying", 0);
+  if (!job_past(job, "verifying")) { pl_rmtree(tmp); return JOB_CANCELLED; }
   sha256_hex_file(pkg, sha);
   if (!st_eq(sha, app->sha256)) return "The download does not match the checksum the repository lists. Nothing was installed.";
 

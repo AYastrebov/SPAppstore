@@ -54,13 +54,14 @@ Item {
         StoreButton {                             // not the apps that still wait; or, when it is over, enough of that
             id: cross
             property bool rest: !banner.over && banner.said.waiting > 0
+            property bool stop: !banner.over && !rest && store.mayCancel(store.running())      // the only one, still being downloaded
             u: banner.u
-            visible: banner.over || rest
+            visible: banner.over || rest || stop
             anchors.right: parent.right; anchors.rightMargin: 8 * u; anchors.verticalCenter: disc.verticalCenter
             width: (banner.small ? 56 : 72) * u; height: width; kind: "icon"
-            label: rest ? "Leave the rest" : "Close"; icon: "icon-clear.png"
+            label: rest ? "Leave the rest" : stop ? "Cancel" : "Close"; icon: "icon-clear.png"
             active: banner.on
-            onClicked: if (rest) store.act("/api/queue/stop"); else store.outcome = null
+            onClicked: if (rest) store.act("/api/queue/stop"); else if (stop) store.cancel(store.running()); else store.outcome = null
         }
         Text { id: count; anchors.right: cross.visible ? cross.left : parent.right; anchors.rightMargin: (cross.visible ? 4 : 24) * u; anchors.verticalCenter: disc.verticalCenter
                text: banner.said.count; color: M.text2; font.pixelSize: 22 * u }

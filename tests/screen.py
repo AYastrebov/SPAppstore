@@ -19,9 +19,10 @@ import zlib
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 from PySide6.QtCore import Q_ARG, QMetaObject, QEventLoop, QPoint, QPointF, Qt, QTimer, QUrl  # noqa: E402
-from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QWheelEvent  # noqa: E402
 from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
+import shiboken6  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import part_pages  # noqa: E402  (its pictures)
@@ -30,7 +31,7 @@ QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 svc = {"looks": 0, "states": [], "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page", "fold", "short")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
@@ -155,7 +156,7 @@ class Service(http.server.BaseHTTPRequestHandler):
         bad = svc["offline"]
         self.answer({
             "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "canLeave": True, "stayed": svc.get("stayed", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": svc.get("restart", False), "allowed": True,
-            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
+            "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), **({"cancel": svc["cancel"]} if "cancel" in svc else {}), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
             "storeId": "0x000000C1", "queue": svc.get("queue", []), "usb": {"stick": svc.get("plugged", False), "looking": False, "look": svc.get("look", 0), "more": 0, "dir": svc.get("dir", ""), "folders": svc.get("folders", []), "files": svc.get("files", [])}, "discover": svc["discover"],
@@ -236,10 +237,24 @@ def main():
                 return
             todo += i.childItems()
 
-    def tap(label):
+    def touch(label):
         reach(label)
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, button(label)[1])
         wait(0.3)
+
+    def tap(label, *more):
+        """a button by its name; Apps is the section with all of them, Installed the same with its filter on"""
+        if label == "Installed" and not more:
+            if store.property("tab") == "repos":
+                touch("Apps")
+                wait(0.4)
+            if store.property("tab") == "apps":
+                touch("Manage installed apps")
+            return
+        touch(label, *more)
+        if label == "Apps" and store.property("tab") == "installed":
+            wait(0.4)
+            touch(label)
 
     def picture(name):
         if len(sys.argv) > 1:
@@ -321,6 +336,19 @@ def main():
 
     def lowest(label):                                  # the keyboard's, and not what lies behind it
         return all_of(label)[-1]
+
+    def all_items(item):                                    # everything in sight
+        return [x for c in item.childItems() if c.isVisible() for x in [c] + all_items(c)]
+
+    def landed(count):                                      # an app that has just come has its tick only after a moment
+        for _ in range(40):
+            if len(badges(plane)) == count and named("landingTick") is None:
+                return True
+            wait(0.1)
+        return False
+
+    def badges(item):                                       # the green ticks of installed apps that are in sight
+        return [x for c in item.childItems() if c.isVisible() for x in ([c] if c.objectName() == "hereBadge" else []) + badges(c)]
 
     # ---- VBFs on a USB stick, and the version that was kept
     def usb_checks():
@@ -677,6 +705,7 @@ def main():
         tap("Show less")
         check("page: and only the newest again", "Third" in texts(page()) and "Second" not in texts(page()), texts(page()))
         title = named("pageTitle")
+        check("page: nor buttons: they are below too", named("pageActions") is None)
         check("page: at the top the bar has no title: it is below", title.opacity() == 0, title.opacity())
         flick = named("appPageList")
         flick.setProperty("contentY", named("authorsPage").y())
@@ -693,6 +722,10 @@ def main():
         strip = max(strips, key=lambda i: i.property("contentWidth"))
         check("page: the other one comes in beside it, and the first is not read again", [re.search(r"n=(\d)", x).group(1) for x in svc["shots"]] == ["1", "0"] and strip.property("contentWidth") > 500, svc["shots"])
         check("page: further down the bar has the app's picture and name", title.opacity() == 1 and {"P", "Paged"} <= set(texts(title)), (title.opacity(), texts(title)))
+        acts = named("pageActions")
+        signs = [(round(i.mapToScene(QPointF(0, 0)).x()), i.property("label")) for i in acts.childItems() if i.isVisible() and i.property("label")] if acts else []
+        end = title.mapToScene(QPointF(title.width(), 0)).x()
+        check("page: and what can be done with it, as signs on the right, beside the name", len(signs) >= 1 and signs == sorted(signs) and end <= signs[0][0] and "Uninstall" in [x[1] for x in signs], (signs, end))
         picture("page-text")
         states = len(svc["posts"])
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, strip.mapToScene(QPointF(60, 60)).toPoint())
@@ -869,7 +902,7 @@ def main():
         check("so it is on the Installed tab, with the folder", {"Installed version", "\\HDD3\\Qt\\0x0000ABC3", "J\u00fcrgen"} <= set(t), t)
         picture("installed-details")
         svc.update(details=False, installed=[])
-        wait(2)
+        wait(4)
         check("an app that is gone leaves its page as it was, without the button to uninstall it", list_page() is not None and not there("Uninstall") and "SHA-256 of the package" not in texts(list_page()), texts(list_page()))
         tap("Close")
         tap("Apps")
@@ -929,7 +962,7 @@ def main():
         svc["apps"] = [app(0, 1, "Weather", 2, "installed"), app(1, 1, "Weather", 5, "update"), app(1, 3, "Radio", 1)]
         svc["ask-install"] = False
         wait(2)
-        check("a higher number in another repository is no update", ("Weather", 0, "installed") in rows() and not there("Update") and there("Installed") and "From ann/apps" in texts(plane), (rows(), texts(plane)))
+        check("a higher number in another repository is no update", ("Weather", 0, "installed") in rows() and not there("Update") and landed(1) and "From ann/apps" in texts(plane), (rows(), texts(plane)))
         picture("apps-from")
         n = len(installs())
         tap("Repositories of Weather")
@@ -1086,6 +1119,10 @@ def main():
         tap("Close")
         wait(0.5)
         check("then it is gone", named("jobBanner") is None, texts(plane))
+        store.setProperty("tab", "repos")                    # out of sight they are sorted
+        wait(0.6)
+        store.setProperty("tab", "apps")
+        wait(0.6)
         check("and the app that is done has moved to the end, below those that can be installed", listed()[-1] == "Weather" and len(listed()) == 19, listed())
 
         # ---- one app, and all well
@@ -1122,6 +1159,23 @@ def main():
         store.setProperty("trusted", {})
         wait(7)
         order = listed()
+        # a finger that misses the button a little
+        middle, half = all_of("Install")[0], 38
+        check("a small arrow shows that there is more behind a card", named("goSign") is not None and "Details" not in texts(plane), texts(plane))
+        for name, dx, dy in (("beside", -half - 32, 0), ("above", 0, -half - 34), ("below", 0, half + 34)):
+            QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPointF(middle.x() + dx, middle.y() + dy).toPoint())
+            wait(0.3)
+            check("a touch " + name + " the button, but not near it, does nothing: the card stays shut", named("appPage") is None and not there("Yes"), texts(plane)[:8])
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPointF(middle.x() - half - 15, middle.y()).toPoint())
+        wait(0.3)
+        check("one that only just misses it is meant for it", there("Yes") and named("appPage") is None, texts(plane)[:8])
+        tap("No") if there("No") else tap("Cancel")
+        wait(0.3)
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPointF(middle.x() - half - 90, middle.y()).toPoint())
+        wait(0.6)
+        check("the rest of the card opens the app's page", named("appPage") is not None, texts(plane)[:8])
+        QMetaObject.invokeMethod(named("appPage"), "close")
+        wait(0.6)
         spots = all_of("Install")[:3]
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spots[0])
         wait(0.3)
@@ -1144,10 +1198,39 @@ def main():
         check("the next ones wait, without a question", queued()[-2:] == ["/api/queue?apps=0:0x00000015", "/api/queue?apps=0:0x00000016"] and not there("Yes") and [r[0] for r in rings()] == ["Installing", "Waiting", "Waiting"], (queued()[-3:], rings()))
         check("the ring shows how much is downloaded", rings()[0][1:] == (26, ["42%"]), rings())
         picture("tap-several")
+        # not wanted after all
+        check("an older service cannot call one off: there is no cross", not all_of("Cancel"), all_of("Cancel"))
+        svc["cancel"] = True
+        wait(1.2)
+        check("beside each ring is a cross, as long as it is not downloaded", len(all_of("Cancel")) == 3 and [r[0] for r in rings()] == ["Installing", "Waiting", "Waiting"], (all_of("Cancel"), rings()))
+        picture("tap-cancel")
+        svc["queue"].append(entry(23, "App 03", "waiting", update=False))
+        wait(1)
+        four = all_of("Cancel")
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, four[3])
+        wait(0.1)
+        check("a tap on it calls off that one", queued()[-1] == "/api/queue/cancel?id=0x00000017" and [r[0] for r in rings()][3:] == ["Cancelling"], (queued()[-2:], rings()))
+        svc["queue"][3]["state"] = "cancelled"
+        wait(1.5)
+        check("and it can be installed again, in the same place", listed() == order and len(rings()) == 3 and len(all_of("Install")) >= 1 and "of 3" in " ".join(texts(plane)), (rings(), texts(plane)))
+        svc["cancel"] = False
+        wait(1.2)
+        check("what is downloaded has none any more, those that wait do", len(all_of("Cancel")) == 2, all_of("Cancel"))
+        del svc["cancel"]
+        svc["queue"].pop()
+        wait(1)
         svc["queue"][0]["state"], svc["queue"][1]["state"] = "done", "running"
         svc["apps"] = [app(0, 20, "App 00", 1, "installed")] + others[1:6]
         svc.update({"job-app": "App 01", "job-done": 990000})
-        wait(1.6)
+        ticks, end = [], time.time() + 4
+        while time.time() < end:
+            wait(0.03)
+            t = named("landingTick")
+            if t is not None:
+                p = t.mapToScene(QPointF(0, 0))
+                ticks.append((round(p.x()), round(t.width()), len(badges(plane))))
+        check("a tick takes the place of its ring, and flies to its picture, where it stays",
+              len(ticks) > 15 and ticks[0][0] > 550 and ticks[-1][0] < 250 and ticks[-1][1] < ticks[0][1] and ticks[0][2] == 0 and len(badges(plane)) == 1, (len(ticks), ticks[:2], ticks[-2:], len(badges(plane))))
         check("one that is done has its tick, in its place", listed() == order and [r[0] for r in rings()] == ["Installing", "Waiting"], (listed(), rings()))
         picture("tap-next")
         svc["queue"][1]["state"] = svc["queue"][2]["state"] = "done"
@@ -1156,7 +1239,12 @@ def main():
         wait(1.6)
         check("at the end it says so, and they are still in their place", "3 apps installed" in texts(plane) and listed() == order and not rings(), (texts(plane), listed()))
         wait(7)
-        check("a while later they are at the end of the list", listed() == order[3:] + order[:3], listed())
+        check("and stay there for as long as the list is looked at", listed() == order, listed())
+        store.setProperty("tab", "repos")
+        wait(0.6)
+        store.setProperty("tab", "apps")
+        wait(0.6)
+        check("the next time they are at the end of it", listed() == order[3:] + order[:3], listed())
         svc["apps"], svc["installed"], svc["queue"] = save
         store.setProperty("outcome", None)
         wait(2)
@@ -1315,6 +1403,19 @@ def main():
         tap("Close")
         sign, panel = named("warningIcon"), lambda: named("warningPanel")
         check("when the test did not get through, there is a warning sign, and nothing over the lists", sign is not None and sign.property("fresh") and not any("did not get through" in x for x in texts(plane)), texts(plane))
+        for icon, page in (("settingsIcon", "settingsPage"), ("infoIcon", "infoPage")):
+            i = named(icon)
+            at = i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint()
+            QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, at)
+            way = [c for c in named(page).childItems() if c.property("shown") is not None][0]
+            seen = [way.property("shown")] + [way.property("shown") for _ in range(30) if wait(0.02) is None]
+            check(page + " grows out of its button", seen[0] < 0.5 and seen == sorted(seen) and seen[-1] == 1, seen)
+            QMetaObject.invokeMethod(named(page), "close")
+            wait(0.05)
+            half = way.property("shown")
+            QMetaObject.invokeMethod(named(page), "close")
+            wait(0.5)
+            check(page + " goes back into it, also when closed twice", 0 < half < 1 and named(page) is None, half)
         gear = named("settingsIcon")
         check("beside the gear, at its height", 0 < gear.mapToScene(QPointF(0, 0)).x() - sign.mapToScene(QPointF(sign.width(), 0)).x() < 40 and abs(gear.mapToScene(QPointF(0, 0)).y() - sign.mapToScene(QPointF(0, 0)).y()) < 2)
         tap_item("warningIcon")
@@ -1413,7 +1514,7 @@ def main():
         below()
         n = len(svc["posts"])
         tap("Remove")
-        check("Homebrew cannot be removed while an app is installed, and it says why", any("Uninstall the apps on the Installed tab first" in t for t in texts(plane)) and "Remove Homebrew?" not in texts(plane) and svc["posts"][n:] == [], texts(plane))
+        check("Homebrew cannot be removed while an app is installed, and it says why", any("Uninstall the apps first: Apps, then Manage" in t for t in texts(plane)) and "Remove Homebrew?" not in texts(plane) and svc["posts"][n:] == [], texts(plane))
         svc.update(installed=False)
         wait(2)
         below()
@@ -1494,7 +1595,7 @@ def main():
         confirm = [c for c in store.childItems() if c.property("doing") is not None][0]
         mid = QPoint(300, 720)                              # on the list of every tab
         seen = [swipe(mid, (-250, 10)), swipe(mid, (-250, -10)), swipe(mid, (-250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0)), swipe(mid, (250, 0))]
-        check("swiping left and right goes through the tabs and stops at the ends", seen == ["installed", "repos", "repos", "installed", "apps", "apps"], seen)
+        check("swiping left and right goes through the tabs and stops at the ends", seen == ["repos", "repos", "repos", "apps", "apps", "apps"], seen)
         lists = [c for c in plane.findChildren(QQuickItem) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None]
         at = lists[0].property("contentY")
         seen = [swipe(mid, (60, -250)), swipe(mid, (-120, -200)), swipe(mid, (0, -60), (-300, 0))]
@@ -1503,14 +1604,14 @@ def main():
         wait(3)                                       # until it has stopped gliding
         lists[0].setProperty("contentY", 0)
         seen = [swipe(mid, (-70, -300), steps=3), swipe(mid, (-250, -20), steps=3), swipe(mid, (250, 20), steps=3)]
-        check("a fast scroll stays a scroll, and a fast swipe a swipe", seen == ["apps", "installed", "apps"], seen)
+        check("a fast scroll stays a scroll, and a fast swipe a swipe", seen == ["apps", "repos", "apps"], seen)
         seen = [swipe(mid, (-60, 0)), swipe(mid, (-250, 0), (220, 0))]
         check("a short swipe, or one taken back, changes nothing", seen == ["apps"] * 2, seen)
         svc["many"] = 1
         wait(2)
         p = button("Install")[1]
         seen = swipe(p, (-60, 0)), confirm.isVisible(), swipe(p, (-250, 0)), confirm.isVisible()
-        check("a swipe that begins on a button does not press it", seen == ("apps", False, "installed", False), seen)
+        check("a swipe that begins on a button does not press it", seen == ("apps", False, "repos", False), seen)
         tap("Apps")
         swipe(p, (6, 4))
         check("a tap that slips a little still presses it", confirm.isVisible())
@@ -1694,8 +1795,68 @@ def main():
         svc.update(state="installed", newest=True)
         tap("Apps")
         wait(2)
-        b = buttons(plane, "Installed")
-        check("an app that is up to date has a grey button that does nothing", any(x.property("active") is False for x in b) and not buttons(plane, "Update"), len(b))
+        b = buttons(plane, "Options")
+        check("an app that is up to date has a green tick on its picture, and a button to its options", len(b) == 1 and landed(1) and not buttons(plane, "Update"), (len(b), texts(plane)))
+        check("they are not out yet", not buttons(plane, "Uninstall") and not buttons(plane, "Versions"), labels(plane))
+        svc["kept"] = {"version": "0.9", "versionCode": 1}
+        wait(2)
+        tap("Options")
+        wait(0.6)
+        x = {n: buttons(plane, n)[0].mapToScene(QPointF(0, 0)).x() for n in ("Versions", "Uninstall", "Fewer options") if buttons(plane, n)}
+        check("the dots bring out Versions and Uninstall, beside each other, without the app's page", len(x) == 3 and x["Versions"] + 76 < x["Uninstall"] + 1 and x["Uninstall"] + 76 < x["Fewer options"] + 1 and named("appPage") is None, x)
+        picture("app-options")
+        svc["apps"] = None
+        svc["icon"] = "again"
+        wait(2)
+        check("they stay out when the list is read anew", len(buttons(plane, "Uninstall")) == 1, labels(plane))
+        svc["icon"] = ""
+        n = len(svc["posts"])
+        tap("Versions")
+        check("Versions opens its list", not svc["posts"][n:] and [c for c in store.childItems() if c.isVisible() and c.property("versions") is not None or c.isVisible() and "0.9" in " ".join(texts(c))] != [], texts(plane))
+        tap("Cancel")
+        tap("Fewer options")
+        wait(0.6)
+        check("the cross puts them away again", not buttons(plane, "Uninstall") and len(buttons(plane, "Options")) == 1, labels(plane))
+        svc["kept"] = None
+        wait(2)
+        tap("Options")
+        wait(0.6)
+        check("without another version there is only Uninstall", len(buttons(plane, "Uninstall")) == 1 and not buttons(plane, "Versions"), labels(plane))
+        tap("Fewer options")
+        wait(0.6)
+        was = svc.get("installed")
+        svc["apps"] = [{"repo": 0, "id": "0x%x" % i, "size": 1, "versionCode": 1, "state": "installed", "name": n, "version": "1.0", "installedVersion": "", "conflict": "", "supported": True, "madeFor": True, "ihu": "", "icon": "", "versions": [], "author": "", "summary": "", "folder": "f", "url": "u", "sha256": "x"} for i, n in ((0x501, "One"), (0x502, "Two"))]
+        svc["installed"] = [{"id": "0x%x" % i, "name": n, "version": "1.0", "versionCode": 1, "icon": "", "repo": "u", "repoLabel": "a/b", "previous": None} for i, n in ((0x501, "One"), (0x502, "Two"))]
+        wait(2)
+        n = len(svc["posts"])
+        tap("Options")
+        wait(0.6)
+        tap("Options")
+        wait(0.6)
+        check("two apps can have their options out at once", len(buttons(plane, "Uninstall")) == 2 and len(buttons(plane, "Fewer options")) == 2, labels(plane))
+        check("and that alone removes nothing", svc["posts"][n:] == [], svc["posts"][n:])
+        both = svc["installed"]
+        for tab, name in (("apps", "the list"), ("installed", "Manage")):
+            svc["apps"], svc["installed"] = [dict(a, state="installed") for a in svc["apps"]], both
+            store.setProperty("tab", tab)
+            wait(4)
+            svc["apps"], svc["installed"] = [dict(svc["apps"][0], state="available"), svc["apps"][1]], both[1:]
+            seen, end = [], time.time() + 4
+            while time.time() < end:
+                wait(0.03)
+                two = [i for i in all_items(plane) if i.property("text") == "Two"]
+                seen.append((named("bin") is not None, round(two[0].mapToScene(QPointF(0, 0)).y()) if two else -1))
+            ys = [y for _, y in seen]
+            steps = [a - b for a, b in zip(ys, ys[1:])]
+            check(name + ": what is removed goes into the bin, and that goes too", any(b for b, _ in seen) and not seen[-1][0], seen[::12])
+            if tab == "apps":
+                check(name + ": it can be installed again, in the same place", len(set(ys)) == 1 and len(buttons(plane, "Install")) == 1, (sorted(set(ys)), labels(plane)))
+            else:
+                check(name + ": the next one glides into its place, without a jump", ys[0] - ys[-1] == 184 and min(steps) >= 0 and max(steps) < 90 and "One" not in texts(plane), (ys[0], ys[-1], [x for x in steps if x]))
+        store.setProperty("tab", "apps")
+        wait(0.5)
+        svc["apps"], svc["installed"] = None, was
+        wait(2)
         svc["state"] = "update"
         wait(2)
         b = buttons(plane, "Update")
@@ -1882,7 +2043,7 @@ def main():
             plane.setProperty(k, v)
         wait(2)
         places = {}
-        for b in ("Apps", "Installed", "Repositories", "Full screen"):
+        for b in ("Apps", "Manage installed apps", "Repositories", "Full screen"):
             places[b] = button(b)[1].y()
         i = named("infoIcon")
         places["info"] = i.mapToScene(QPointF(0, 0)).y()
@@ -1979,6 +2140,336 @@ def main():
         wait(1)
         svc["offline"] = True
 
+
+    def fold_checks(short=False):
+        def every(item):
+            """all there is below an item, as it is on the screen"""
+            for c in item.childItems():
+                yield c
+                yield from every(c)
+
+        def button_of(label):
+            return [c for c in every(plane) if c.property("label") == label and c.isVisible()][0]
+
+        def swipe(start, *moves, steps=20):
+            """touches at a point, moves by each (dx, dy) in small steps, lets go"""
+            p = QPointF(start)
+            QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, p.toPoint())
+            for dx, dy in moves:
+                for _ in range(steps):
+                    p += QPointF(dx / steps, dy / steps)
+                    QTest.mouseMove(view, p.toPoint())
+                    wait(0.01)
+            QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, p.toPoint())
+            wait(0.35)
+            return store.property("tab")
+
+        svc["many"] = 14
+        svc["newest"] = True
+        wait(3)
+        # ---- the tabs, the search and what is under them make room for the list
+        def shown_list():
+            return [c for c in every(plane) if c.isVisible() and c.property("contentY") is not None and c.property("store") is not None][0]
+        scene = lambda i, y=0: i.mapToScene(QPointF(0, y)).y()
+        far = lambda l: l.property("contentY") - l.property("originY")
+        def scroll(l, dy, x=300, y=None, frames=None):
+            """drags by dy without letting it glide on; answers how far a row was from the finger's way at most"""
+            p, row, worst = QPointF(x, y or (850 if dy < 0 else 560)), None, 0
+            QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, p.toPoint())
+            for n in range(40):
+                p += QPointF(0, dy / 40)
+                QTest.mouseMove(view, p.toPoint())
+                wait(0.012)
+                if n == 12:
+                    row = [c for c in l.childItems()[0].childItems() if c.isVisible() and c.property("app") is not None and scene(c) > 300]
+                    row.sort(key=scene)
+                    row = row[-1 if dy < 0 else 0] if row else None        # the one that stays in sight longest
+                    start, finger = scene(row) if row else 0, p.y()
+                if n > 12 and row is not None and shiboken6.isValid(row):
+                    worst = max(worst, abs((scene(row) - start) - (p.y() - finger)))
+                if frames is not None and n % 5 == 4:
+                    frames.append(view.grabWindow())
+            for _ in range(8):                        # held still, so that it does not run on
+                wait(0.03)
+                QTest.mouseMove(view, p.toPoint() + QPoint(0, _ % 2))
+            QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, p.toPoint())
+            wait(0.7)
+            return worst
+        def strip(name, frames):
+            if len(sys.argv) > 1 and frames:
+                w, h = frames[0].width(), frames[0].height()
+                out = QImage(4 * (w // 2 + 10), 2 * (h // 2 + 10), QImage.Format_RGB32)
+                out.fill(QColor("#808890"))
+                painter = QPainter(out)
+                for n, x in enumerate(frames[:8]):
+                    painter.drawImage(n % 4 * (w // 2 + 10), n // 4 * (h // 2 + 10), x.scaled(w // 2, h // 2, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                painter.end()
+                out.save(os.path.join(sys.argv[1], name + ".png"))
+        wait(2)
+        l, bar, search = shown_list(), named("tabs"), named("searchBar")
+
+        def short_lists():
+            l = shown_list()
+            # ---- short lists, as with a repository or two: nothing goes behind the tabs that does not have to
+            def held(dx, dy, y=850):
+                """the picture and the places while the finger is still down, then lets go"""
+                QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, y))
+                for n in range(1, 21):
+                    QTest.mouseMove(view, QPoint(300 + dx * n // 20, y + dy * n // 20))
+                    wait(0.012)
+                seen = {round(scene(c)) for c in every(shown_list()) if c.isVisible() and c.property("text") in ("Discover", "R0", "Your repositories")}, store.property("fold")
+                QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(300 + dx, y + dy))
+                wait(0.7)
+                return seen
+            svc["installed"] = False
+            svc["repos"] = [{"index": 0, "on": True, "apps": 1, "loaded": True, "url": "u0", "label": "a/r0", "name": "R0", "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""}]
+            tap("Installed")
+            wait(4)
+            none = [c for c in every(shown_list()) if (c.property("text") or "").startswith("Nothing installed")][0]
+            check("with nothing installed the words for that are under the tabs", scene(none) >= 96 and none.isVisible(), scene(none))
+            picture("installed-none")
+            tap("Repositories")
+            wait(1)
+            before = held(0, 0)
+            pulled = held(0, -200)
+            check("a list that fits stays where it is when it is pulled", len(before[0]) == 3 and pulled == before, (before, pulled))
+            held(-70, -260)
+            check("and a pull at a slant is no swipe there", store.property("tab") == "repos", store.property("tab"))
+            held(250, 10)
+            check("but a swipe is one", store.property("tab") == "installed", store.property("tab"))
+            # what the filter Installed lists can be searched, updated and left with a swipe
+            have = lambda i, n: {"id": "0x%x" % i, "name": n, "version": "1", "versionCode": 1, "icon": "", "repo": "u", "repoLabel": "a/b", "previous": None}
+            svc["installed"] = [have(1, "Weather"), have(2, "Radio")]
+            svc["apps"] = [{"repo": 0, "id": "0x1", "size": 1, "versionCode": 2, "state": "update", "name": "Weather", "version": "2", "installedVersion": "1", "conflict": "", "supported": True, "madeFor": True,
+                            "ihu": "", "icon": "", "versions": [], "author": "a", "summary": "s", "folder": "f", "url": "u", "sha256": "x"}]
+            wait(2)
+            here = lambda: [t for t in ("Weather", "Radio") if t in texts(plane)]
+            check("the filter lists what is installed, and the one with a newer version has Update", here() == ["Weather", "Radio"] and labels(plane).count("Update") == 1 and labels(plane).count("Uninstall") == 2, (here(), labels(plane)))
+            picture("installed-filter")
+            section = [c for c in every(plane) if c.property("supportedOnly") is not None and c.property("query") is not None][0]
+            QMetaObject.invokeMethod(section, "search", Q_ARG("QVariant", "rad"))
+            wait(0.4)
+            check("the search works on it", here() == ["Radio"], here())
+            QMetaObject.invokeMethod(section, "search", Q_ARG("QVariant", "zzz"))
+            wait(0.4)
+            check("and says when nothing matches", 'Nothing installed matches "zzz".' in texts(plane), texts(plane))
+            QMetaObject.invokeMethod(section, "search", Q_ARG("QVariant", ""))
+            wait(0.4)
+            seen = [swipe(QPoint(600, 800), (-250, 0)), swipe(QPoint(300, 800), (250, 0))]
+            check("a swipe goes to the repositories, and back to the filter", seen == ["repos", "installed"], seen)
+            n = len(svc["posts"])
+            touch("Update")
+            wait(1)
+            check("Update there updates it", [p for p in svc["posts"][n:] if "0x1" in p] or "Update Weather 2?" in texts(plane), (svc["posts"][n:], texts(plane)))
+            for c in [c for c in store.childItems() if c.property("doing") is not None]:
+                c.setProperty("visible", False)
+            svc["apps"] = None
+            touch("Manage installed apps")
+            wait(0.5)
+            check("the filter goes off again with another tap", store.property("tab") == "apps", store.property("tab"))
+            svc["repos"] = True
+            svc["installed"] = True
+            tap("Apps")
+            wait(1)
+            # let go anywhere, by finger or by wheel: the bars are open or out of the way, never half
+            l, seen = shown_list(), []
+            for how in (30, 60, 100, 140, 180, 230, 290, "wheel", "wheel", "wheel"):
+                if how == "wheel":
+                    at = QPointF(300, 700)
+                    QGuiApplication.sendEvent(view, QWheelEvent(at, view.mapToGlobal(at), QPoint(0, 0), QPoint(0, -60), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+                    wait(1.2)
+                else:
+                    l.setProperty("contentY", l.property("originY"))
+                    wait(0.3)
+                    scroll(l, -how)
+                seen.append((how, round(store.property("fold")), round(scene(search, search.height()))))
+            check("the search is never left cut in half", all(f in (0, round(store.property("foldMost"))) for _, f, _ in seen) and {f for _, f, _ in seen} != {0}, seen)
+            l.setProperty("contentY", l.property("originY"))
+            wait(0.4)
+            # a list that is hardly longer than its place can be read to its end
+            l = shown_list()
+            for many in (4, 5):
+                svc["many"] = many
+                wait(2)
+                scroll(l, -500)
+                last = max(scene(c, c.height()) for c in l.childItems()[0].childItems() if c.isVisible() and c.property("app") is not None)
+                check("%d apps: the last one can be reached" % many, last <= 1024, (last, far(l), store.property("fold")))
+                l.setProperty("contentY", l.property("originY"))
+                wait(0.4)
+            svc["many"] = 14
+            for k, v in (("safeX", 8), ("safeY", 320), ("safeWidth", 748), ("safeHeight", 576), ("touchY", 499), ("layoutState", 3)):
+                plane.setProperty(k, v)
+            wait(2.2)
+            l = shown_list()
+            first = scene(button_of("Full screen"))
+            frames = []
+            scroll(l, -250, y=790, frames=frames)
+            strip("small-fold", frames)
+            picture("small-folded")
+            check("home screen: search and the bar at the bottom make room", store.property("fold") > 60 and "Full screen" not in labels(plane) and 499 < scene(named("tabs")) < 520, (store.property("fold"), scene(named("tabs"))))
+            check("home screen: the list has all below the tabs", scene(l) < 499 + 60 and scene(l, l.height()) == 896, (scene(l), scene(l, l.height())))
+            scroll(l, 200, y=650)
+            check("home screen: a scroll up brings the bar back", "Full screen" in labels(plane) and abs(scene(button_of("Full screen")) - first) < 1 and far(l) >= 0)
+            l.setProperty("contentY", l.property("originY") + l.property("contentHeight") - l.height())
+            wait(0.3)
+            store.setProperty("fold", 0)
+            wait(0.2)
+            last = max(scene(c, c.height()) for c in l.childItems()[0].childItems() if c.isVisible() and c.property("app") is not None)
+            check("home screen: the last row is never under that bar", last <= scene(button_of("Full screen")), (last, scene(button_of("Full screen"))))
+            for k in ("safeX", "safeY", "safeWidth", "safeHeight", "touchY", "layoutState"):
+                plane.setProperty(k, 0)
+            wait(1)
+            shown_list().setProperty("contentY", shown_list().property("originY"))
+            wait(0.4)
+
+        if short:
+            return short_lists()
+        l.setProperty("contentY", l.property("originY"))
+        wait(0.5)
+        check("at its top the search is there, under the bar with the sections", store.property("fold") == 0 and scene(bar) == 16 and 96 <= scene(search) < 110 and far(l) == 0, (store.property("fold"), scene(bar), scene(search)))
+        top_row = lambda: min(scene(c) for c in l.childItems()[0].childItems() if c.isVisible() and c.property("app") is not None)
+        check("and the first row is under the search, not behind it", 0 <= top_row() - scene(search, search.height()) < 2, (top_row(), scene(search, search.height())))
+        frames = []
+        off = scroll(l, -420, frames=frames)
+        strip("fold", frames)
+        picture("folded")
+        gear = named("settingsIcon")
+        word = [c for c in every(bar) if c.property("text") == "Repositories"][0]
+        check("scrolled down, the search is gone and the bar with the sections stays", scene(bar) == 16 and scene(search, search.height()) <= 97 and abs(scene(gear, 32) - scene(bar, 32)) < 2, (scene(bar), scene(search), scene(gear, 30)))
+        check("no section is under an icon", word.mapToScene(QPointF(word.width(), 0)).x() < gear.mapToScene(QPointF(0, 0)).x() - 20, word.mapToScene(QPointF(word.width(), 0)).x())
+        svc["restart"] = True
+        wait(2)
+        check("nor under the warning sign", word.mapToScene(QPointF(word.width(), 0)).x() < named("warningIcon").mapToScene(QPointF(0, 0)).x() - 10, word.mapToScene(QPointF(word.width(), 0)).x())
+        picture("folded-warning")
+        svc["restart"] = False
+        wait(2)
+        check("the rows stay under the finger while the bars move", off < 4, off)
+        check("which gives the list more room", l.height() == 1024 - 96, l.height())
+        at = far(l)
+        off = scroll(l, 330)
+        check("a scroll up brings them back, wherever one is", 96 <= scene(search) < 110 and far(l) > 50 and off < 4, (scene(bar), scene(search), far(l), off))
+        scroll(l, -420)
+        kept = far(l), store.property("fold")
+        svc["many"] = 13
+        wait(2)
+        check("when the list changes, nothing moves", abs(far(l) - kept[0]) < 2 and store.property("fold") == kept[1] > 80, (far(l), store.property("fold"), kept))
+        # ---- down to the end, to the next tab and back, and then the smallest touch. The rows have two heights: Qt then only
+        # guesses where the list begins, and corrects that on the way
+        svc["repos"] = [{"index": i, "on": True, "apps": 9, "loaded": True, "url": "u%d" % i, "label": "a/r%d" % i, "name": "R%d" % i, "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""} for i in range(2)]
+        svc["apps"] = [{"repo": k, "id": "0x%x" % (i + 0x100), "size": 1, "versionCode": 1, "state": "available", "name": "App %d" % i, "version": "1", "installedVersion": "", "conflict": "", "supported": True, "madeFor": True,
+                        "ihu": "", "icon": "", "versions": [], "author": "a", "summary": "s", "folder": "f", "url": "u", "sha256": "x"} for k in range(2) for i in range(14) if k == 0 or i in (0, 1, 2, 5, 11)]
+        wait(2)
+        l.setProperty("contentY", l.property("originY"))
+        wait(0.4)
+        for _ in range(9):
+            scroll(l, -600)
+        rows = lambda: sorted(round(scene(c)) for c in l.childItems()[0].childItems() if c.isVisible() and c.property("app") is not None and -200 < scene(c) < 1024)
+        kept = far(l), store.property("fold"), rows()
+        swipe(QPoint(600, 720), (-250, 0))
+        opened = store.property("tab"), store.property("fold")
+        swipe(QPoint(300, 720), (250, 0))
+        wait(0.6)
+        back = far(l), store.property("fold"), rows()
+        check("the next tab opens with everything, and the one before is as it was left", opened == ("repos", 0) and back == kept and kept[1] > 80, (opened, kept, back))
+        seen = []
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 720))
+        for n in list(range(1, 16)) + [15] * 5:
+            QTest.mouseMove(view, QPoint(300, 720 + n))
+            wait(0.03)
+            seen.append((store.property("fold"), rows()[-1] - back[2][-1]))
+        QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 735))
+        jumps = [abs(b[k] - a[k]) for a, b in zip([(back[1], 0)] + seen, seen) for k in (0, 1)]
+        check("and a touch that moves one pixel moves it by a pixel", max(jumps) <= 14, seen)
+        wait(0.8)
+        # the list is read anew while another tab is open; the touch comes after that
+        for _ in range(6):
+            scroll(l, -600)
+        # where the rows are, by name; not how far it was scrolled: that holds Qt's guess of where the list begins
+        places = lambda: {t: round(scene(c)) for c in every(l) if c.property("app") is not None and c.isVisible() and 200 < scene(c) < 900 for t in texts(c) if t.startswith("App ")}
+        for way in (1, -1):
+            kept = places(), store.property("fold")
+            swipe(QPoint(600, 720), (-250, 0))
+            svc["apps"] = [dict(a, summary="read again %d" % way) for a in svc["apps"]]
+            wait(2)
+            swipe(QPoint(300, 720), (250, 0))
+            wait(0.6)
+            check("read anew on the way, the tab is as it was left (%d)" % way, len(kept[0]) > 2 and places() == kept[0] and store.property("fold") == kept[1], (kept, places(), store.property("fold")))
+            row = [c for c in every(l) if c.property("app") is not None and c.isVisible() and 300 < scene(c) < 700][0]
+            seen = [(store.property("fold"), scene(row))]
+            QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 600))
+            for n in range(1, 20):
+                QTest.mouseMove(view, QPoint(300, 600 + way * n))
+                wait(0.03)
+                seen.append((store.property("fold"), scene(row)))
+            QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 600 + way * 19))
+            wait(0.8)
+            jump = max(abs(b[k] - a[k]) for a, b in zip(seen, seen[1:]) for k in (0, 1))
+            check("and a pixel of the finger is a pixel on the screen (%d)" % way, jump <= 3, (jump, [(round(a), round(b)) for a, b in seen]))
+        # the same with flings, at the sizes of the unit, and the touch in both directions
+        def fling(x, y, dx, dy):
+            QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
+            for n in range(1, 7):
+                QTest.mouseMove(view, QPoint(x + dx * n // 6, y + dy * n // 6))
+                wait(0.012)
+            QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(x + dx, y + dy))
+        for size, place in (("full screen", (8, 56, 748, 856, 56, 4)), ("home screen", (8, 320, 748, 576, 499, 3))):
+            for k, v in zip(("safeX", "safeY", "safeWidth", "safeHeight", "touchY", "layoutState"), place):
+                plane.setProperty(k, v)
+            wait(1)
+            low, mid = (850, 600) if place[5] == 4 else (790, 700)
+            for pause, way in ((1.2, 1), (1.2, -1), (0.25, 1), (0.25, -1)):
+                for _ in range(5):
+                    fling(300, low, 0, -230)
+                    wait(0.25)
+                wait(pause)
+                fling(600, mid, -260, 0)
+                wait(pause)
+                there = store.property("tab"), store.property("fold"), shown_list().property("contentY") - shown_list().property("originY")
+                fling(200, mid, 260, 0)
+                wait(max(pause, 0.6))
+                last = [c for c in every(l) if c.property("app") is not None and c.isVisible() and mid - 150 < scene(c) < 896]
+                last = last[0] if last else None
+                seen = [(store.property("fold"), scene(last) if last else 0)]
+                QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, mid))
+                for n in list(range(1, 25)):
+                    QTest.mouseMove(view, QPoint(300, mid + way * n))
+                    wait(0.02)
+                    seen.append((store.property("fold"), scene(last) if last and shiboken6.isValid(last) else seen[-1][1]))
+                QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, mid + way * 24))
+                for _ in range(12):
+                    wait(0.03)
+                    seen.append((store.property("fold"), scene(last) if last and shiboken6.isValid(last) else seen[-1][1]))
+                jump = max(abs(b[k] - a[k]) for a, b in zip(seen, seen[1:25]) for k in (0, 1))
+                name = "%s: flung to the end, away and back after %.2f s, then a touch %s" % (size, pause, "down" if way > 0 else "up")
+                check(name, store.property("tab") == "apps" and jump <= 12 and there[:2] == ("repos", 0), (there, jump, [(round(a), round(b)) for a, b in seen]))
+                wait(0.4)
+        for k in ("safeX", "safeY", "safeWidth", "safeHeight", "touchY", "layoutState"):
+            plane.setProperty(k, 0)
+        wait(0.6)
+        svc["apps"], svc["repos"] = None, True
+        wait(2)
+        l.setProperty("contentY", l.property("originY") + 600)
+        wait(0.3)
+        tap("Installed")
+        wait(0.4)
+        check("the filter Installed begins at the top, with the search", store.property("tab") == "installed" and store.property("fold") == 0 and 96 <= scene(named("searchBar")) < 110, store.property("fold"))
+        tap("Repositories")
+        wait(0.4)
+        svc["repos"] = [{"index": i, "on": True, "apps": 1, "loaded": True, "url": "u%d" % i, "label": "a/r%d" % i, "name": "R%d" % i, "branch": "main", "defaultBranch": "main", "noBranches": False, "branches": ["main"], "error": ""} for i in range(12)]
+        wait(2)
+        l = shown_list()
+        scroll(l, -600)
+        picture("folded-repos")
+        check("the ways to get repositories scroll away with the list", scene([c for c in every(l) if c.property("label") == "Discover"][0], 72) < 96, far(l))
+        l.setProperty("contentY", l.property("originY"))
+        wait(0.4)
+        check("and are there again at the top", scene([c for c in every(l) if c.property("label") == "Discover"][0]) > 96 and store.property("fold") == 0)
+        svc["repos"] = True
+        tap("Apps")
+        for k in ("safeX", "safeY", "safeWidth", "safeHeight", "touchY", "layoutState"):
+            plane.setProperty(k, 0)
+        svc["repos"], svc["many"] = True, 1
+        wait(1)
 
     def share_checks():
         page = lambda: named("telemetryPage")
@@ -2095,8 +2586,8 @@ def main():
         svc["telemetry"] = None
         wait(2)
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks)))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "retry")):
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks, fold_checks, lambda: fold_checks(True))))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "fold", "short", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself

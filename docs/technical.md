@@ -195,8 +195,14 @@ meanwhile; removing apps, changing repositories and updating Homebrew wait until
 from being tried, unless there is no connection or the unit's app manager hangs. It goes on when the screen is closed. *Update all* leaves out
 apps that need a question of their own: made for another IHU, no longer in the repository they came from, or in several to choose from.
 
-The warning about sources comes at the first app from each repository after a start; after a yes a tap is enough. Apps keep their
-place in the list until six seconds after the last one is done, so that a tap does not hit another app.
+**Calling one off.** An app that waits, or is still being downloaded, can be taken back with the cross beside its ring (`POST /api/queue/cancel?id=0x51`;
+`POST /api/cancel` for an install or an update of Homebrew that has the dialog). The download is broken off at once, also while the server
+says nothing, and what came of it is deleted. As soon as all of it is downloaded it is too late: from then on the app is put into place,
+and half an app must never be left on the unit. `cancel` of the job in the state says whether it is still possible.
+
+The warning about sources comes at the first app from each repository after a start; after a yes a tap is enough. Apps that
+are installed, updated or removed keep their place for as long as the list is looked at, so that a tap does not hit another app and
+none seems to vanish; they are sorted when it is out of sight.
 
 **Making one.** A repository is a folder on any HTTPS host: `spappstore.json`
 and one zip or `.vbf` per app.

@@ -18,6 +18,8 @@
  *   POST /api/queue?apps=N:0x...,N:0x... install or update these (repository and app) one after the other: "queue" in the state.
  *                                        While that goes on it adds to them
  *   POST /api/queue/stop                 not those that still wait
+ *   POST /api/queue/cancel?id=0x...      not this one: it leaves the list, or its download is broken off
+ *   POST /api/cancel                     break off what is being downloaded; "cancel" of the job in the state says whether that is possible
  *   POST /api/discover                   look for repositories that others have published: "discover" in the state;
  *                                        ?again=1: also if that was done a short while ago
  *   POST /api/usb/look                   read the VBFs and folders on the USB stick again: "usb" in the state;
@@ -226,6 +228,11 @@ static void handle(int s)
     else if (st_len(list) + 1 >= sizeof list) result(&out, "Those are too many at once.");      /* and cut off */
     else result(&out, queue_add(list, 0));
   } else if (st_eq(path, "/api/queue/stop")) { queue_stop(); result(&out, 0); }
+  else if (st_eq(path, "/api/queue/cancel")) {
+    if (!query(q, "id", arg, sizeof arg) || !st_parse_u32(arg, &id)) result(&out, "No app given.");
+    else result(&out, queue_cancel(id));
+  }
+  else if (st_eq(path, "/api/cancel")) result(&out, job_cancel() ? 0 : "It is downloaded, and being installed already.");
   else if (st_eq(path, "/api/usb/look")) {
     if (query(q, "up", arg, sizeof arg)) result(&out, usb_look(USB_UP, 0, 0));
     else if (!query(q, "open", arg, sizeof arg)) result(&out, usb_look(USB_AGAIN, 0, 0));

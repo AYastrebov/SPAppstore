@@ -18,10 +18,14 @@ Rectangle {
     property bool running: false
     property bool selfUpdate: false         // Homebrew itself: the unit closes it on the way
     property bool leaving: false            // Homebrew is being removed: the unit closes it for good
+    property bool canCancel: false          // it is still being downloaded
+    property bool could: false              // and was so in this job: the place of the button stays
+    onCanCancelChanged: if (canCancel) could = true
+    signal cancelAsked()
     property bool failed: false
     property string result: ""              // what is said when it is over
 
-    function start(what) { title = what; phase = "starting"; done = 0; total = 0; failed = false; result = ""; running = true; visible = true }
+    function start(what) { title = what; phase = "starting"; done = 0; total = 0; failed = false; result = ""; canCancel = false; could = false; running = true; visible = true }
     function finish(text, isError) { result = text; failed = isError; running = false; visible = true }
 
     MouseArea { anchors.fill: parent }                     // nothing behind the dialog can be touched
@@ -120,6 +124,16 @@ Rectangle {
                 text: dlg.selfUpdate && dlg.phase === "handing over" ? "Homebrew closes now. Open it again in a moment."
                     : dlg.leaving ? "Homebrew closes by itself. If this stays for more than a minute, restart the unit and look whether it is gone."
                                                                     : "Keep the unit on until this is finished."
+            }
+
+            StoreButton {
+                u: dlg.u
+                visible: dlg.running && dlg.could; opacity: dlg.canCancel ? 1 : 0; active: dlg.canCancel
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+                anchors.right: parent.right
+                width: 180 * u; height: 72 * u; kind: "tonal"
+                label: "Cancel"
+                onClicked: { dlg.canCancel = false; dlg.cancelAsked() }
             }
 
             // ---- the outcome ----

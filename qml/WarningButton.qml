@@ -16,7 +16,7 @@ Item {
     signal clicked()
 
     objectName: "warningIcon"
-    width: 60 * u; height: 60 * u
+    width: Math.round(64 * u); height: width
     visible: pop > 0
     property real pop: on ? 1 : 0                 // how much of it is there
     Behavior on pop { NumberAnimation { duration: 380; easing.type: icon.on ? Easing.OutBack : Easing.InQuad; easing.overshoot: 2.2 } }
@@ -31,15 +31,15 @@ Item {
     Rectangle {                                   // the ring that goes out from it
         property real wave: 0
         id: ring
-        anchors.centerIn: parent; width: (40 + 44 * wave) * u; height: width; radius: width / 2
+        anchors.centerIn: parent; width: (60 + 30 * wave) * u; height: width; radius: width / 2
         color: "transparent"; border.color: M.warn; border.width: Math.max(1, 4 * u * (1 - wave)); opacity: wave > 0 ? 0.8 * (1 - wave) : 0
         NumberAnimation { id: ripple; target: ring; property: "wave"; from: 0; to: 1; duration: 850; loops: 2; easing.type: Easing.OutCubic; onStopped: ring.wave = 0 }
     }
-    Rectangle { anchors.fill: parent; radius: width / 2; color: M.warn; opacity: touch.pressed ? 0.2 : 0 }
+    Rectangle { anchors.fill: parent; radius: width / 2; color: M.warnCard; scale: Math.min(1, icon.pop) * (touch.pressed ? 0.92 : 1) }
     Image {
         id: sign
         objectName: "warningSign"
-        anchors.centerIn: parent; width: Math.round(48 * u); height: width; smooth: true; source: "icon-warning.png"
+        anchors.centerIn: parent; width: Math.round(40 * u); height: width; smooth: true; source: "icon-warning.png"
         scale: Math.max(0, icon.pop); transformOrigin: Item.Bottom
         SequentialAnimation {
             id: shake
@@ -52,8 +52,8 @@ Item {
     }
     Rectangle {                                   // how many, if there are several
         visible: icon.count > 1
-        anchors.right: parent.right; y: 0; width: 26 * u; height: width; radius: width / 2; color: M.text
+        anchors.right: parent.right; anchors.rightMargin: -4 * u; y: -4 * u; width: 26 * u; height: width; radius: width / 2; color: M.text
         Text { anchors.centerIn: parent; text: icon.count; color: M.surface; font.pixelSize: 18 * u; font.bold: true }
     }
-    MouseArea { id: touch; anchors.fill: parent; anchors.margins: -8 * u; enabled: icon.on; onClicked: icon.clicked() }
+    MouseArea { id: touch; anchors.fill: parent; anchors.margins: -5 * u; enabled: icon.on; onClicked: icon.clicked() }
 }

@@ -238,7 +238,7 @@ static const char *install_arg(u32 job, char *err, u32 errcap)
     if (found) job_app(job, app->name);
     if (found && !from) notify_loading(app, same);
     res = found ? do_install(job, app, repo_url, err, errcap) : "That app is no longer in the repository list. Refresh and try again.";
-    if (found && !from) notify_loaded(app, same, update, !res);
+    if (found && !from) notify_loaded(app, same, update, !res ? 1 : st_eq(res, JOB_CANCELLED) ? -1 : 0);
   }
   if (!from) net_end();
   pl_free(app); pl_free(repo_url);

@@ -210,7 +210,7 @@ ID its manifest names, the program there and made for this kind of unit, room on
 IHUs it is for, unless a repository lists the same app, and nothing about who made it.
 
 **Going back.** The version that is replaced is kept in `\HDD3\homebrew\Store\previous` first; if that fails, nothing is
-installed. *Versions* on the Installed tab (for Homebrew: on the info page) goes back to it. One version is kept for each
+installed. *Versions* under **Apps**, **Manage** (for Homebrew: on the info page) goes back to it. One version is kept for each
 app, without its saved data, and it goes when the app is uninstalled or gets an update from a repository. Homebrew goes
 back by itself as well: see [updating.md](updating.md).
 
@@ -218,7 +218,7 @@ Tested on a PC only (`tests/part_usb.py`, `tests/part_usbself.py`); not tried in
 
 ## Taking Homebrew off the unit
 
-For example before the car is sold. **Not tried in a car yet.** First uninstall the apps on the *Installed* tab: without Homebrew nobody
+For example before the car is sold. **Not tried in a car yet.** First uninstall the apps, under **Apps**, **Manage**: without Homebrew nobody
 could remove them any more. Then the gear, **Remove Homebrew** at the end of the list (`core/store/leave.c`).
 
 Homebrew asks the unit's app manager for it with the request that removes any other app ([qtarbiter.md](qtarbiter.md#removing)).

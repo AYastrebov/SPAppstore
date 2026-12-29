@@ -42,7 +42,7 @@ as shipped, and installs nothing. A repository you remove is not added again.
 
 On the **Apps** tab, tap the button of every app you want: they are downloaded and installed one after the other, and each shows how far it is. A tap on the app itself opens its page: what is new, and what its author
 wrote and shows about it.
-When two or more apps have a newer version, **Update all** on the **Apps** and **Installed** tabs updates them one after the other. You can
+When two or more apps have a newer version, **Update all** in the **Apps** section updates them one after the other. You can
 go on using Homebrew meanwhile.
 
 **Update in the background** in the settings does that by itself when the car starts, for Homebrew too. It is off as shipped, begins with a

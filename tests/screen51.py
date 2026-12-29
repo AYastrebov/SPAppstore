@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The screen on the Qt that a unit has, 5.1, with the PC's service and made-up repositories behind it.
 
-  python tests/screen51.py [full] [home]      after python build.py host; half a minute. Needs openssl and 7-Zip.
+  python tests/screen51.py [full] [home] [full-moves] [home-moves]      after python build.py host; four minutes. Needs openssl and 7-Zip.
 
 tests/screen.py tests much more, but on Qt 6, and that is not the same: with 1.1.6 the list of the repositories stayed
 empty in a car, as Qt 5.1 calls onXChanged for a first value where Qt 6 does not. Here every list has to have as many
@@ -101,24 +101,61 @@ Item {
         [idle, function () { rows("installed, after the updates", s.installed.length); s.tab = "repos" }],
         [idle, function () { rows("the repositories are still there", 3); check("none is added automatically so far", !s.autoAdd, ""); s.act("/api/auto-add?on=1") }],
         [function () { return s.autoAdd && read(8) }, function () { rows("those that Discover found were added automatically, but for the one that was removed", 8); check("they say so", s.repos.filter(function (r) { return r.auto }).length === 5, JSON.stringify(s.repos)); s.act("/api/auto-add?on=0") }],
-        [function () { return !s.autoAdd && idle() }, function () { rows("they stay when that is switched off", 8); var l = list(); l.contentY = l.originY + 150; w.place = top(); s.switchRepo(3, false) }],
+        [function () { return !s.autoAdd && idle() }, function () { rows("they stay when that is switched off", 8); var l = list(); l.contentY = 150; w.place = top(); s.switchRepo(3, false) }],
         [function () { return s.repos[3].on === false && idle() }, function () { rows("one far down was switched off", 8) }],
         [idle, function () { stays("the list stays where it is"); s.switchRepo(3, true) }],       // a step later: this Qt lets the timer in while it makes the rows anew
         [function () { return s.repos[3].on !== false && read(8) }, function () { rows("and on again", 8) }],
         [idle, function () { stays("the list still stays where it is"); s.tab = "installed"; last = s.installed.length }],
         [idle, function () { check("starting with the car is not offered", !button("Start with car") && !button("Starts with car"), ""); tap("Uninstall") }],
         [idle, function () { tap("Yes") }],
-        [function () { return s.installed.length === last - 1 && idle() }, function () {
+        [function () { return s.installed.length === last - 1 && idle() && list().count === last - 1 }, function () {        // its card takes a moment to close
             check("an app is uninstalled, and the banner says so without a dialog", s.outcome && /removed$/.test(s.outcome.title) && !!text(s.outcome.title) && !having("selfUpdate").visible && s.removing === "", JSON.stringify(s.outcome))
-            if (last > 1) rows("installed, without the one that is gone", last - 1); Qt.quit() }]]
+            if (last > 1) rows("installed, without the one that is gone", last - 1); console.log("THE END"); Qt.quit() }]]
     property var place: null
     function top() { var l = list(), y = l.contentY + 12, r = l.itemAt(l.width / 2, y); return { row: l.indexAt(l.width / 2, y), y: r ? r.y - l.contentY : 999, from: l.contentY + " of " + l.originY } }       // what one sees: this Qt moves originY about
     function stays(what) { var t = top(); check(what, w.place.row > 0 && t.row === w.place.row && Math.abs(t.y - w.place.y) < 2, JSON.stringify([w.place, t])) }
+    function words() { var r = []; each(s, function (c) { if (typeof c.text === "string" && c.text !== "" && c.wrapMode !== undefined && seen(c)) r.push(c.text.substr(0, 40)) }); return JSON.stringify([s.notice, r.slice(-12)]) }       // what is on the screen, the topmost last
     property int at: 0
     property int waited: 0
     Timer { interval: 100; running: true; repeat: true
-            onTriggered: { var f = steps[at]; if (!f || ++waited < 4) return; if (!f[0]() && waited < 100) return; if (waited >= 100) check("step " + at + " came to its end in 10 seconds", false, ""); waited = 0; at++; f[1]() } }
+            onTriggered: { var f = steps[at]; if (!f || ++waited < 4) return; if (!f[0]() && waited < 100) return; if (waited >= 100) check("step " + at + " came to its end in 10 seconds", false, words()); waited = 0; at++; f[1]() } }
 }
+"""
+
+# What moves, and what can be called off: with downloads that take a while
+MOVES = """    property string which: ""
+    function how() { for (var i = 0; i < s.offers.length; i++) if (s.offers[i].app.id === which) return s.offers[i].app.state; return "" }
+    function count(name) { var n = 0; each(s, function (c) { if (c.objectName === name && seen(c)) n++ }); return n }
+    function pick() { for (var i = 0; i < s.offers.length; i++) { var o = s.offers[i]; if (!s.hasToChoose(o) && o.app.state === "available" && o.app.supported !== false) { which = o.app.id; return o.app } } return null }       // only one repository has it: no question
+    function show() { var l = list(); for (var i = 0; i < l.count; i++) if (l.model[i].app.id === which) l.positionViewAtIndex(i, 1) }
+    function mine(label) { var r = null; each(s, function (c) { if (c.label === label && c.clicked && seen(c)) for (var p = c; p && p !== w; p = p.parent) if (p.app && p.app.id === which) r = c }); return r }       // on its card
+    function press(label) { var b = mine(label); check("its card has a button " + label, !!b, which); if (b) b.clicked() }
+    property int ticks: 0
+    property var steps: [
+        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); tap("No thanks") }],
+        [function () { return s.telemetry.asked && read(2) }, function () { last = having("channelAsked"); last.open(called("settingsIcon")) }],
+        [function () { return !!text("Show notifications") }, function () { check("the settings open out of their button", last.visible && called("settingsGear").x < 130, called("settingsGear").x); last.close() }],
+        [function () { return !last.visible }, function () { check("and go back into it", !last.visible, ""); last = having("logsAsked"); last.open(called("infoIcon")) }],
+        [idle, function () { check("the page about the unit too", last.visible && !!text("About this unit"), ""); last.close(); s.switchRepo(1, false) }],        // both have an app with that ID: it would ask from where
+        [function () { return !last.visible && s.repos[1].on === false && idle() && !!pick() }, function () { check("an update that is no longer offered is not taken for one that was installed", !called("landingTick"), ""); show() }],
+        [idle, function () { ticks = count("hereBadge"); press("Install") }],
+        [function () { return s.updating || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
+        [function () { return s.updating && s.loaded > 0 && !!mine("Cancel") }, function () { check("an app is on its way, with a cross to call it off", how() === "available" && s.st.queue[0].id === which, how()); press("Cancel") }],
+        [function () { return idle() && !mine("Cancel") }, function () { check("called off: it is not installed, and nobody complains", how() === "available" && !s.outcome && s.notice === "" && s.st.job.error === "", JSON.stringify([how(), s.outcome, s.notice, s.st.job])); s.openPage(which, "x") }],
+        [function () { page = called("appPage"); return page && page.grown === 1 && !!button("Install") }, function () { page.close() }],
+        [function () { return !called("appPage") }, function () { press("Install") }],
+        [function () { return s.updating && s.loaded > 0 }, function () { }],
+        [function () { return s.updating && s.loaded < 0 && s.st.job.phase !== "starting" && !button("Cancel") }, function () { check("downloaded: there is no cross any more", !button("Cancel"), "") }],
+        [function () { return !!called("landingTick") }, function () { check("installed: a tick is in the place of the ring", how() === "installed", how()) }],
+        [function () { return !called("landingTick") }, function () { check("and stays at its picture", count("hereBadge") === ticks + 1, count("hereBadge") + " of " + (ticks + 1)); press("Options") }],
+        [function () { return !!mine("Uninstall") }, function () { check("the dots bring out what can be done with it", !!mine("Fewer options"), ""); press("Uninstall") }],
+        [function () { return s.removing !== "" || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
+        [function () { return !!called("bin") }, function () { check("removed: it goes into the bin", how() === "available", how()) }],
+        [function () { return !called("bin") && idle() }, function () { check("and can be installed again, in the same place", !!mine("Install") && count("hereBadge") === ticks, count("hereBadge")); last = s.installed.length; s.tab = "installed" }],
+        [function () { return !!button("Uninstall") }, function () { rows("those that can be managed", last); tap("Uninstall") }],
+        [function () { return s.removing !== "" || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
+        [function () { return !!called("bin") }, function () { check("one that goes keeps its card until it is in the bin", list().count === last, list().count) }],
+        [function () { return list().count === last - 1 }, function () { check("then the list is one shorter", list().count === last - 1 && !called("bin"), list().count); console.log("THE END"); Qt.quit() }]]
 """
 
 
@@ -145,7 +182,8 @@ def main():
     sys.path[:0] = [os.path.join(HERE, "tools"), os.path.join(HERE, "tests")]
     import preview
     good = total = 0
-    for name in [a for a in sys.argv[1:] if a in SIZES] or list(SIZES):
+    for run in [a for a in sys.argv[1:] if a.split("-")[0] in SIZES] or [n + m for m in ("", "-moves") for n in SIZES]:
+        name, moves = run.split("-")[0], run.endswith("-moves")
         preview.stop_service()
         time.sleep(0.3)
         if preview.answers():
@@ -153,24 +191,30 @@ def main():
         options, ca = main.demo = getattr(main, "demo", None) or preview.demo()
         preview.prepare(True, ca)
         preview.demo_installed()
-        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick", "--telemetry", "preview"] + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([os.path.join(preview.STORE, preview.EXE), "--root", preview.ROOT, "--quick", "--telemetry", "preview"] + (["--slow"] if moves else []) + options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         text = DRIVER.replace("@QML@", "file:///" + os.path.join(HERE, "qml").replace("\\", "/")).replace("@W@", str(SIZES[name][0])).replace("@H@", str(SIZES[name][1]))
-        path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % name)
+        if moves:
+            i, j = text.index("    property var steps: ["), text.index("    property var place: null")
+            text = text[:i] + MOVES + text[j:]
+            text = text.replace("waited < 100", "waited < 200").replace("waited >= 100", "waited >= 200").replace("in 10 seconds", "in 20 seconds")
+        path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % run)
         open(path, "w").write(text)
         env = dict(os.environ, PATH=q + os.pathsep + os.environ["PATH"], QML2_IMPORT_PATH=os.path.join(q, "qml"), QT_QPA_PLATFORM_PLUGIN_PATH=os.path.join(q, "plugins", "platforms"))
-        p = subprocess.Popen([os.path.join(q, "qmlscene.exe"), path], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        p = subprocess.Popen([os.path.join(q, "qmlscene.exe"), path], env=env, stdout=open(path[:-4] + ".out", "wb"), stderr=subprocess.STDOUT)      # to be read on the way
         ended = True
         try:
-            out = p.communicate(timeout=60)[0]
+            p.wait(timeout=120)
         except subprocess.TimeoutExpired:
             p.kill()
-            out, ended = p.communicate()[0], False
+            p.wait()
+            ended = False
         preview.stop_service()
+        out = open(path[:-4] + ".out", "rb").read()
         lines = [x.strip() for x in out.decode("utf-8", "replace").splitlines() if x.strip()]
         said = [x for x in lines if x.startswith(("ok  ", "FAIL"))]
-        bad = [x for x in lines if x not in said and not any(s in x for s in QUIET)]
-        print("---- %s, %d x %d" % ((name,) + SIZES[name]))
-        for x in said + ["%s  every step was reached" % ("ok  " if ended and p.returncode == 0 else "FAIL"), "%s  Qt 5.1 has nothing to complain about%s" % ("FAIL" if bad else "ok  ", "".join("\n        " + b for b in sorted(set(bad))[:12]))]:
+        bad = [x for x in lines if x not in said and "THE END" not in x and not any(s in x for s in QUIET)]
+        print("---- %s, %d x %d" % ((run,) + SIZES[name]))
+        for x in said + ["%s  every step was reached" % ("ok  " if ended and p.returncode == 0 and any("THE END" in x for x in lines) else "FAIL"), "%s  Qt 5.1 has nothing to complain about%s" % ("FAIL" if bad else "ok  ", "".join("\n        " + b for b in sorted(set(bad))[:12]))]:
             print(x)
             total += 1
             good += x.startswith("ok")

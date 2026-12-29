@@ -26,6 +26,12 @@ Rectangle {
     property bool unsupported: !!app && app.supported === false && app.state !== "self"
     property var queued: app ? store.queuedAs(app) : null
     property bool leaves: !!item && store.removing !== "" && parseInt(store.removing) === parseInt(item.id)
+    property real since: store.landing.since(appId)        // it has just been installed: how long ago, or -1
+    property real gone: item !== null ? -1 : store.landing.gone(appId)       // the same for one that has just been removed
+    property bool drops: gone >= 0 && gone < 850
+    property bool here: item !== null || gone >= 0 && gone < 300
+    property real badge: gone >= 0 ? 1 - store.landing.part(gone, 0, 280) : since < 0 ? 1 : store.landing.land(since)
+    property bool cheers: since >= 0 && since < 1430 && !queued
     property string before: ""                    // what the page below said already: no news here
 
     // ---- what the author wrote
@@ -167,12 +173,58 @@ Rectangle {
                 }
                 Item {                                    // the picture and the name, once those below are out of sight
                     objectName: "pageTitle"
-                    x: 100 * u; width: parent.width - x - 20 * u; height: parent.height
+                    x: 100 * u; width: parent.width - x - 20 * u - (acts.width + 14 * u) * acts.way; height: parent.height
                     opacity: page.scrolled ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 140 } }
-                    LetterIcon { id: small; u: page.u; opacity: page.flies ? 0 : 1; size: store.widget ? 48 : 56; anchors.verticalCenter: parent.verticalCenter; picture: icon.picture; name: page.name; appId: page.appId }
+                    LetterIcon { id: small; u: page.u; here: page.here; landed: page.badge; under: M.surface; opacity: page.flies ? 0 : 1; size: store.widget ? 48 : 56; anchors.verticalCenter: parent.verticalCenter; picture: icon.picture; name: page.name; appId: page.appId }
                     Text { anchors.left: small.right; anchors.leftMargin: 16 * u; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; textFormat: Text.PlainText
                            text: page.name; color: M.text; font.pixelSize: 32 * u }
+                }
+                Row {                                     // and the buttons, as signs, once those are out of sight
+                    id: acts
+                    objectName: "pageActions"
+                    property bool wanted: flick.contentY > buttons.y + buttons.height * 0.6
+                    property real way: wanted ? 1 : 0
+                    property real each: 2 * Math.round(32 * u)
+                    Behavior on way { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    visible: way > 0; opacity: way; spacing: 10 * u
+                    x: parent.width - 20 * u - width + 36 * u * (1 - way); anchors.verticalCenter: parent.verticalCenter
+                    StoreButton {
+                        u: page.u
+                        visible: !page.queued && !page.cheers && !page.drops && buttons.can
+                        width: acts.each; height: width; scale: 0.6 + 0.4 * acts.way; kind: page.update ? "good" : "info"
+                        label: page.update ? "Update" : "Install"; icon: page.update ? "icon-update.png" : "icon-install.png"; iconOff: page.update ? "icon-update-off.png" : "icon-install-off.png"
+                        active: mainButton.active
+                        onClicked: mainButton.clicked()
+                    }
+                    Bin { visible: page.drops; clock: store.landing; t: page.gone; width: acts.each; height: width }
+                    Rectangle {
+                        visible: page.cheers
+                        width: acts.each; height: width; radius: width / 2; color: M.good; scale: 0.55 + 0.45 * store.landing.pop(page.since)
+                        Image { anchors.centerIn: parent; width: Math.round(40 * u); height: width; smooth: true; source: "icon-here.png" }
+                    }
+                    StoreButton {
+                        u: page.u
+                        visible: store.mayCancel(page.queued)
+                        width: acts.each; height: width; scale: 0.6 + 0.4 * acts.way; kind: "tonal"; label: "Cancel"; icon: "icon-clear.png"
+                        onClicked: store.cancel(page.queued)
+                    }
+                    ProgressRing { u: page.u; visible: !!page.queued; width: acts.each; height: width; waiting: ring.waiting; part: ring.part; label: "On its way" }
+                    StoreButton {
+                        u: page.u
+                        visible: !!page.item && store.versionsOf(page.item) !== null
+                        width: acts.each; height: width; scale: 0.6 + 0.4 * acts.way; kind: "tonal"; label: "Versions"; icon: "icon-versions.png"
+                        active: versionsButton.active
+                        onClicked: versionsButton.clicked()
+                    }
+                    StoreButton {
+                        u: page.u
+                        visible: !!page.item && !page.leaves
+                        width: acts.each; height: width; scale: 0.6 + 0.4 * acts.way; kind: "red"; label: "Uninstall"; icon: "icon-remove.png"
+                        active: removeButton.active
+                        onClicked: removeButton.clicked()
+                    }
+                    ProgressRing { u: page.u; visible: page.leaves; width: acts.each; height: width; label: "Uninstalling"; picture: "icon-remove.png" }
                 }
             }
             Rectangle {                                   // what went wrong says so here: the page below is out of sight
@@ -202,7 +254,7 @@ Rectangle {
 
                     Item {                                // the picture, the name, who made it
                         width: parent.width; height: Math.max(icon.height, about.height)
-                        LetterIcon { id: icon; u: page.u; opacity: page.flies ? 0 : 1; size: store.widget ? 96 : 132; picture: page.app ? store.pictureOf(page.app) : page.item ? store.pictureOf(page.item) : ""; name: page.name; appId: page.appId }
+                        LetterIcon { id: icon; u: page.u; here: page.here; landed: page.badge; under: M.surface; opacity: page.flies ? 0 : 1; size: store.widget ? 96 : 132; picture: page.app ? store.pictureOf(page.app) : page.item ? store.pictureOf(page.item) : ""; name: page.name; appId: page.appId }
                         Column {
                             id: about
                             anchors.verticalCenter: icon.verticalCenter; x: icon.width + 24 * u; width: parent.width - x; spacing: 6 * u
@@ -221,12 +273,16 @@ Rectangle {
 
                     Row {                                 // what can be done with it
                         id: buttons
+                        // nothing to install: Uninstall and Versions get the room, and say so in words
+                        property bool words: !page.cheers && !!page.item && !!page.app && page.app.state === "installed" && !page.queued || !!page.item && !page.app
+                        property real half: (width - spacing) / 2
                         property bool can: !!page.app && !page.unsupported && (page.app.state === "available" || page.app.state === "update" || page.app.state === "conflict")
                         property real rest: (versionsButton.visible ? 84 * u : 0) + (removeButton.visible || leaving.visible ? 84 * u : 0) + 2 * u
                         width: parent.width; height: 72 * u; spacing: 12 * u
                         StoreButton {
+                            id: mainButton
                             u: page.u
-                            visible: !page.queued
+                            visible: !page.queued && !buttons.words && !page.cheers && !page.drops
                             width: buttons.width - buttons.rest; height: 72 * u; textSize: 28
                             kind: page.update ? "good" : "filled"
                             label: !page.app ? "Not in any repository" : page.app.state === "installed" ? "Installed" : page.app.state === "self" ? "This is Homebrew itself" : page.app.state === "foreign" ? "On the unit already"
@@ -234,19 +290,33 @@ Rectangle {
                             active: buttons.can && (page.app.state === "conflict" ? !store.busy : store.free)
                             onClicked: if (store.hasToChoose(page.offer)) page.sourcesAsked(page.offer); else store.install(page.app)
                         }
+                        Bin { visible: page.drops; clock: store.landing; t: page.gone; width: buttons.width - buttons.rest; height: 72 * u }
+                        Rectangle {                       // and when it has just come
+                            visible: page.cheers
+                            width: buttons.width - buttons.rest; height: 72 * u; radius: height / 2; color: M.good; scale: Math.min(1, 0.9 + 0.1 * store.landing.pop(page.since))
+                            Image { anchors.centerIn: parent; width: Math.round(46 * u); height: width; smooth: true; source: "icon-here.png"; scale: store.landing.pop(page.since) }
+                        }
                         Rectangle {                       // in its place while it is on its way
                             visible: !!page.queued
                             width: buttons.width - buttons.rest; height: 72 * u; radius: height / 2; color: M.card
                             ProgressRing { id: ring; u: page.u; x: 4 * u; anchors.verticalCenter: parent.verticalCenter; width: 64 * u; height: width
-                                           waiting: !!page.queued && page.queued.state === "waiting"; part: !!page.queued && !waiting ? store.loaded : -1; label: "On its way" }
-                            Text { anchors.left: ring.right; anchors.leftMargin: 18 * u; anchors.right: parent.right; anchors.rightMargin: 20 * u; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+                                           waiting: !!page.queued && page.queued.state === "waiting"; part: store.dropped(page.queued) ? 0 : !!page.queued && !waiting ? store.loaded : -1; label: "On its way" }
+                            StoreButton {
+                                id: stopButton
+                                u: page.u
+                                visible: store.mayCancel(page.queued)
+                                anchors.right: parent.right; anchors.rightMargin: 4 * u; anchors.verticalCenter: parent.verticalCenter; width: 64 * u; height: width; kind: "tonal"
+                                label: "Cancel"; icon: "icon-clear.png"
+                                onClicked: store.cancel(page.queued)
+                            }
+                            Text { anchors.left: ring.right; anchors.leftMargin: 18 * u; anchors.right: parent.right; anchors.rightMargin: (stopButton.visible ? 80 : 20) * u; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
                                    text: !page.queued ? "" : ring.waiting ? "Waiting for its turn" : Phases.text(store.st.job.phase, store.st.job.done, store.st.job.total); color: M.text; font.pixelSize: 24 * u }
                         }
                         StoreButton {
                             id: versionsButton
                             u: page.u
                             visible: !!page.item && store.versionsOf(page.item) !== null
-                            width: 72 * u; height: 72 * u; kind: "tonal"; label: "Versions"; icon: "icon-versions.png"
+                            width: buttons.words ? buttons.half : 72 * u; height: 72 * u; kind: "tonal"; label: "Versions"; icon: buttons.words ? "" : "icon-versions.png"
                             active: !store.busy
                             onClicked: page.versionsAsked(page.item)
                         }
@@ -254,7 +324,7 @@ Rectangle {
                             id: removeButton
                             u: page.u
                             visible: !!page.item && !page.leaves
-                            width: 72 * u; height: 72 * u; kind: "red"; label: "Uninstall"; icon: "icon-remove.png"
+                            width: buttons.words ? buttons.half : 72 * u; height: 72 * u; kind: "red"; label: "Uninstall"; icon: buttons.words ? "" : "icon-remove.png"
                             active: store.canRemove && store.removing === ""
                             onClicked: store.uninstall(page.item)
                         }
@@ -299,6 +369,7 @@ Rectangle {
     }
     LetterIcon {                                  // the picture on its way from the card to its place here, or to the one in the bar
         objectName: "flyingIcon"
+        here: page.here; landed: page.badge; under: M.card
         property real toX: page.scrolled ? 100 * u : flick.x
         property real toY: page.scrolled ? (top.height - small.height) / 2 : flick.y - flick.contentY
         visible: page.flies

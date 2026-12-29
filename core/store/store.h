@@ -120,6 +120,8 @@ const char *store_cache_clear(void);  /* 0, or why not (cache.c) */
 int store_start_install(u32 repo, u32 id, u32 version, int replace);     /* version: the number of an older one; 0 = the one listed.
                                          replace: also in the place of another app with its ID */
 const char *queue_add(const char *list, int own);      /* own: begun by background.c; "repo:id,repo:id": installs or updates them one by one; 0, or why not (queue.c) */
+int job_cancel(void);                 /* the user does not want what is being downloaded; 0: too late for that, or nothing is (jobs.c) */
+const char *queue_cancel(u32 id);     /* not this one, if it is not downloaded yet; 0, or why not */
 void queue_stop(void);                /* not those that still wait */
 const char *leave_start(void);        /* removes the Store itself; 0, or why not (leave.c) */
 int store_start_uninstall(u32 id);    /* also while a refresh runs, which then goes on unseen */

@@ -122,8 +122,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.path = "/search/none"
                 os.makedirs(os.path.join(self.directory, "search"), exist_ok=True)
                 open(os.path.join(self.directory, "search", "none"), "w").write('{"total_count": 0, "items": []}')
-        cut = os.path.join(self.directory, "api", "cut")             # of a path with this in it only half comes, once
-        if os.path.isfile(cut) and open(cut).read() in self.path:
+        cut = os.path.join(self.directory, "api", "cut")             # of a path with this in it only half comes, once; not to who looks for the picture in it, and asks for parts
+        if not self.headers.get("Range") and os.path.isfile(cut) and open(cut).read() in self.path:
             os.remove(cut)
             data = open(self.translate_path(self.path), "rb").read()
             self.send_response(200)

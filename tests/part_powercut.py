@@ -109,11 +109,11 @@ def run(certs):
         s = job("/api/refresh")
         for pid, name, folder, status in ((ID, "0x%08X-3.0.zip" % ID, third, 206), (ID + 1, "0x%08X-1.0.zip" % (ID + 1), small, 200)):
             open(os.path.join(repo, "api", "cut"), "w").write(name)
-            at = len(Handler.log)
+            at, broke = len(Handler.log), lambda: open(f("store.log"), "rb").read().count(b"the download broke off at ")
+            before = broke()
             s = job("/api/install?repo=0&id=0x%08X" % pid)
-            asked = [x[3] for x in Handler.log[at:] if x[2].endswith(name)]
-            asked = asked[asked.index(200):] if 200 in asked else asked        # before that: a look for the app's picture, which reads parts of the package too
-            check("download: it breaks off and goes on, with a server that sends %s" % ("the rest only" if status == 206 else "everything again"), s["job"]["error"] == "" and asked == [200, status] and
-                  tree_hash(os.path.join(root, "HDD3", "Qt", "0x%08X" % pid, "app")) == tree_hash(folder), (s["job"], asked))
+            asked = [x[3] for x in Handler.log[at:] if x[2].endswith(name)]        # also by who looks for the app's picture, at the same time
+            check("download: it breaks off and goes on, with a server that sends %s" % ("the rest only" if status == 206 else "everything again"), s["job"]["error"] == "" and broke() == before + 1 and
+                  status in asked[asked.index(200) + 1:] and tree_hash(os.path.join(root, "HDD3", "Qt", "0x%08X" % pid, "app")) == tree_hash(folder), (s["job"], asked, before, broke()))
     finally:
         stop()

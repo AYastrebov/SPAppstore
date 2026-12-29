@@ -35,6 +35,7 @@ void store_state_json(st_buf *b)
   sb_json(b, g_st.job.kind);
   sb_str(b, ",\"phase\":"); sb_json(b, g_st.job.phase);
   sb_str(b, ",\"app\":"); sb_json(b, g_st.job.app);
+  sb_fmt(b, ",\"cancel\":%s", job_may_cancel() ? "true" : "false");
   sb_str(b, ",\"error\":"); sb_json(b, g_st.job.error);
   ihu_text(g_st.ihu, label, sizeof label);
   sb_fmt(b, "},\"ihu\":\"%s\"", label);

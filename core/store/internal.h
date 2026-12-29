@@ -19,6 +19,11 @@ int job_stopped(u32 job);                                      /* a refresh: som
 void job_phase(u32 job, const char *phase, u32 total);         /* these four do nothing for a job no longer shown */
 void job_app(u32 job, const char *app);
 void job_done(u32 job, u32 bytes);
+extern const char JOB_CANCELLED[];                             /* why a job came to nothing that the user has called off */
+int job_cancelled(void);
+int job_past(u32 job, const char *phase);                      /* job_phase, from which on it is too late; 0: it was called off before */
+void job_next(const char *app);                                /* the same job goes on with another app; with the lock held */
+int job_may_cancel(void);                                      /* with the lock held */
 void job_end(u32 job, const char *error);                      /* 0: it went well */
 void net_begin(void);                                          /* around all network use of a job */
 void net_end(void);
