@@ -105,6 +105,7 @@ def missing(lang, texts, others):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")             # Windows would stop at the Chinese name of a language
     langs = languages()
     bad = [b for name, lang in langs.items() for b in faults(name, lang)]
     for b in bad:
