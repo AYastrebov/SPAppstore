@@ -94,6 +94,10 @@ has the rules and a C file that does it for you.
 [PolyForm Noncommercial 1.0.0](LICENSE.md): use it, change it and pass it on for any noncommercial purpose. Selling it, or
 copies or changed versions of it, is not allowed. The source can be read by anyone, but this is not an "open source" licence.
 
+> [!IMPORTANT]
+> **It is strictly against the licence of this software to charge people for installing it.** The same goes for charging for, or for
+> installing, any application that implements the repository solution of this software, in whole or in part, changed or not.
+
 It does not cover the apps in anyone's repository: those are separate programs under their authors' own terms. The code
 by others keeps its own licences ([THIRD-PARTY.md](THIRD-PARTY.md)).
 
