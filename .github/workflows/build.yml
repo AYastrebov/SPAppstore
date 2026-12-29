@@ -41,6 +41,8 @@ jobs:
         with:
           path: third_party/bearssl
           key: bearssl-${{ env.BEARSSL }}
+      - name: Check the language files
+        run: python tools/translations.py
       - name: Get BearSSL
         if: steps.bearssl.outputs.cache-hit != 'true'
         run: |

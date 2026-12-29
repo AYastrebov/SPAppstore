@@ -49,8 +49,8 @@ Item {
                         Column {
                             id: words
                             x: 58 * u; width: parent.width - x; spacing: 8 * u
-                            Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: modelData.title; color: M.text; font.pixelSize: 27 * u; font.bold: true }
-                            Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: modelData.text; color: M.text2; font.pixelSize: 23 * u }
+                            Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: tr(modelData.title); color: M.text; font.pixelSize: 27 * u; font.bold: true }
+                            Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: tr(modelData.text); color: M.text2; font.pixelSize: 23 * u }
                             StoreButton {
                                 u: panel.u
                                 visible: modelData.done !== ""

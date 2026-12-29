@@ -31,7 +31,7 @@ QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 svc = {"looks": 0, "states": [], "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page", "fold", "short", "tiles")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page", "fold", "short", "tiles", "language")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
@@ -74,6 +74,8 @@ class Service(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/notify?what="):
             what, on = re.fullmatch(r"/api/notify\?what=(\w+)&on=([01])", self.path).groups()
             svc["notify"] = dict(svc.get("notify", TELLS), why="", **{what: on == "1"})
+        if self.path.startswith("/api/language?id="):
+            svc["language"] = self.path.split("=")[1]
         if self.path.startswith("/api/details"):
             svc["details"] = self.path.endswith("1")
         if self.path.startswith("/api/view?as="):
@@ -138,6 +140,9 @@ class Service(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if self.path.startswith("/api/language?id="):
+            self.answer(json.load(open(os.path.join(os.path.dirname(QML), "lang", self.path.split("=")[1] + ".json"), encoding="utf-8")))
+            return
         if self.path.startswith("/api/page/picture"):
             data = part_pages.png(400, 300, 40 + 50 * int(re.search(r"n=(\d+)", self.path).group(1)))
             svc["shots"] = svc.get("shots", []) + [self.path]
@@ -159,7 +164,7 @@ class Service(http.server.BaseHTTPRequestHandler):
             return
         bad = svc["offline"]
         self.answer({
-            "version": svc["version"], "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "view": svc.get("view", "list"), "canLeave": True, "stayed": svc.get("stayed", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": svc.get("restart", False), "allowed": True,
+            "version": svc["version"], "language": svc.get("language", "en"), "languages": svc.get("languages", []), "ihu": "3.2", "ihuCan": svc["can"], "board": "revision 5, structure 0x00010000", "ihuAny": svc["any"], "addAsk": svc.get("ask", True), "installAsk": svc.get("ask-install", True), "uninstallAsk": svc.get("ask-uninstall", True), "logDays": svc.get("log-days", 30), "details": svc.get("details", False), "view": svc.get("view", "list"), "canLeave": True, "stayed": svc.get("stayed", False), "telemetry": svc.get("telemetry"), "notify": svc.get("notify", TELLS), "autoAdd": svc.get("auto-add", False), "background": svc.get("background", {"state": "off", "running": False, "step": "", "note": "", "off": "", "last": "", "stick": ""}), "freeMb": 1, "autostart": svc.get("auto", "0x00000000"), "restartNeeded": svc.get("restart", False), "allowed": True,
             "job": {"running": time.time() < svc["until"], "live": False, "done": svc.get("job-done", 0), "total": svc.get("job-total", 0), "kind": svc["kind"], "phase": svc.get("phase", "x"), **({"cancel": svc["cancel"]} if "cancel" in svc else {}), "app": svc.get("job-app", "A"), "error": svc.get("job-error", "") if time.time() >= svc["until"] else ""},
             "update": {"source": True, "available": not bad and not svc.get("newest"), "pending": False, "size": 1, "version": "9", "error": "Cannot reach x" if bad else "", "older": svc.get("older", []), "previous": svc.get("before"),
                        "canBeta": True, "channel": svc.get("channel", ""), "channels": svc.get("channels", []), "newestCode": svc.get("newestCode", 0)},
@@ -2665,8 +2670,63 @@ def main():
         svc["telemetry"] = None
         wait(2)
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks, fold_checks, lambda: fold_checks(True), tile_checks)))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "fold", "short", "tiles", "retry")):
+    def language_checks():
+        page = lambda: named("languagePage")
+
+        def change():                                       # the first line of the settings that has a button
+            tap_item("settingsIcon")
+            rows = named("settingsList")
+            rows.setProperty("contentY", 0)
+            wait(0.2)
+            todo, found = [rows], []
+            while todo:
+                i = todo.pop()
+                if i.property("label") == "Change" and i.isVisible():
+                    found.append(i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint())
+                todo += i.childItems()
+            QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, min(found, key=lambda p: p.y()))
+            wait(0.3)
+
+        def is_in(*words):
+            seen = texts(plane)
+            return all(w in seen for w in words)
+        tap_item("settingsIcon")
+        check("without language files the settings do not name them", "Language" not in texts(plane))
+        tap("Close")
+        svc.update(languages=[{"id": "pl", "name": "Polski"}, {"id": "zh-CN", "name": "\u7b80\u4f53\u4e2d\u6587"}], language="")
+        store.setProperty("spoken", ["sv_SE"])
+        wait(2)
+        check("automatic: English if there is no file for what the unit speaks", is_in("Apps", "Repositories", "Manage"), texts(plane))
+        store.setProperty("spoken", ["pl_PL"])
+        wait(2)
+        check("automatic: the language that the unit says", is_in("Aplikacje", "Repozytoria", "Zarządzaj"), texts(plane))
+        picture("polish")
+        change()
+        check("the languages, with what the unit says", page() is not None and any("pl_PL" in t for t in texts(page())) and "Polski" in texts(page()) and "English" in texts(page()), texts(page()) if page() else "")
+        check("the settings say which one automatic is", "Automatycznie: Polski" in texts(plane), texts(plane))
+        picture("languages")
+        tap("Cancel")
+        picture("polish-settings")
+        tap("Close")
+        change()
+        tap("\u7b80\u4f53\u4e2d\u6587")
+        wait(2)
+        check("one that is tapped is told to the service, and is there without a restart", svc["posts"][-1] == "/api/language?id=zh-CN" and page() is None and any(t.endswith(" / Language") for t in texts(plane)), (svc["posts"][-2:], texts(plane)))
+        picture("chinese-settings")
+        tap("Close")
+        check("and on the other pages", is_in("\u5e94\u7528", "\u8f6f\u4ef6\u6e90", "\u7ba1\u7406"), texts(plane))
+        picture("chinese")
+        change()
+        tap("English")
+        wait(2)
+        check("English goes over what the unit says", svc["posts"][-1] == "/api/language?id=en", svc["posts"][-2:])
+        tap("Close")
+        check("and all is English again", is_in("Apps", "Repositories", "Manage"), texts(plane))
+        svc.update(languages=[], language="en")
+        wait(2)
+
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks, fold_checks, lambda: fold_checks(True), tile_checks, language_checks)))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "fold", "short", "tiles", "language", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself

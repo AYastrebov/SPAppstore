@@ -4,6 +4,7 @@
 import QtQuick 2.0
 import "Material.js" as M
 import "Phases.js" as Phases
+import "Words.js" as Words
 
 Rectangle {
     id: root
@@ -128,6 +129,25 @@ Rectangle {
     }
     property string removing: ""                  // the ID of the app that is being removed
 
+    // ---- the language of the screen
+    // All texts are English up to where they are drawn: tr() is there for that, and the files of this folder can call it as it is.
+    // Names, addresses and what the author of an app wrote are not given to it.
+    property var dictionary: null                 // null: English
+    property string language: "en"                // the one that is drawn
+    // what the unit says that it speaks, like ["pl_PL"]. Whether Volvo's menu sets it is not known: "Automatic" shows what came
+    property var spoken: { var l = [], q; try { q = Qt.locale(); if (q.uiLanguages) l = l.concat([].slice.call(q.uiLanguages)); if (q.name) l.push(q.name) } catch (e) {} return l }
+    function chosen(s) { return s.language !== "" ? s.language : Words.pick(spoken, (s.languages || []).map(function (l) { return l.id })) || "en" }
+    function tr(text) { return dictionary ? Words.say(dictionary, text) : text }
+    function speak(id) {
+        language = id
+        if (id === "en") { dictionary = null; return }
+        request("GET", "/api/language?id=" + id, function (r) {
+            if (language !== id) return
+            if (r && r.words) dictionary = Words.read(r)
+            else language = "?"                   // the next poll tries again
+        })
+    }
+
     // ---- talking to the service ------------------------------------------------
     function request(method, path, done) { service.request(method, path, done) }
     function poll(done) { service.poll(done) }
@@ -143,6 +163,7 @@ Rectangle {
     function follow(first, same) {
         var s = st
         if (first) request("POST", "/api/shown", function (r) {})      // this screen works: an update is not on trial any more
+        if (s.language !== undefined && chosen(s) !== language) speak(chosen(s))
         if (!same) {
             var k = JSON.stringify(s.apps)
             hold(k !== appsKey)               // before the lists change
@@ -638,12 +659,12 @@ Rectangle {
     // what the page of an app says at its end. app: as a repository lists it, or null; item: as it is installed, or null
     function factsOf(app, item, unread) {
         var r = app ? repos[app.repo] : null, out = [], id = (app || item).id
-        if (app) out.push([item ? "Newest version" : "Version", app.version + " (number " + app.versionCode + ")"])
-        if (item) out.push(["Installed version", item.version + " (number " + item.versionCode + ")"])
-        else out.push(["Installed", app.state === "self" ? "Yes, this is the Store" : app.state === "foreign" ? "Yes, but not by the Store" : "No"])
-        if (app) out.push(["Download size", sizeText(app.size)], ["Made for", app.ihu ? "IHU " + app.ihu : "Every IHU version"], ["Author", app.author])
+        if (app) out.push([item ? "Newest version" : "Version", tr(app.version + " (number " + app.versionCode + ")")])
+        if (item) out.push(["Installed version", tr(item.version + " (number " + item.versionCode + ")")])
+        else out.push(["Installed", tr(app.state === "self" ? "Yes, this is the Store" : app.state === "foreign" ? "Yes, but not by the Store" : "No")])
+        if (app) out.push(["Download size", sizeText(app.size)], ["Made for", app.ihu ? "IHU " + app.ihu : tr("Every IHU version")], ["Author", app.author])
         out.push(["App ID", id])
-        if (item) out.push(["Starts with the car", st && parseInt(st.autostart) === parseInt(id) ? "Yes" : ""], ["Kept to go back to", item.previous ? item.previous.version : ""])
+        if (item) out.push(["Starts with the car", st && parseInt(st.autostart) === parseInt(id) ? tr("Yes") : ""], ["Kept to go back to", item.previous ? item.previous.version : ""])
         if (app) out.push(["Older versions", versionsText(app.versions)], ["Description", unread ? app.summary : "", true])
         out.push(["Repository", r ? (r.name !== "" ? r.name + "  (" + repoText(r) + ")" : repoText(r)) : item ? (item.repoLabel ? item.repoLabel : item.repo) : "", true])
         out.push(["Folder on the unit", item && item.folder ? item.folder : app ? app.folder : "", true])
@@ -661,7 +682,7 @@ Rectangle {
         // shown when the app is opened, too; only what it tries again without a connection, every 20 seconds, is not
         if (looking && !lookAsked && !channelLook && (root.compact || (lookTries > 1 && apps.length > 0))) return ""
         var s = jobSays()
-        return s.title + ": " + s.detail + (s.count !== "" ? "  " + s.count : "")
+        return tr(s.title) + ": " + tr(s.detail) + (s.count !== "" ? "  " + tr(s.count) : "")
     }
 
     // What is not as it should be, but asks for nothing: behind the warning sign. done: tells the service that it was read
@@ -743,9 +764,9 @@ Rectangle {
         visible: root.compact
         anchors.top: header.bottom; anchors.topMargin: 20 * u; x: 28 * u; width: parent.width - 56 * u
         wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u
-        text: !root.online ? "Starting the Store service..."
+        text: !root.online ? tr("Starting the Store service...")
               : root.jobText() !== "" ? root.jobText()
-              : root.installed.length + " app(s) installed, " + root.offers.length + " available. Open to manage."
+              : tr(root.installed.length + " app(s) installed, " + root.offers.length + " available. Open to manage.")
     }
 
     // not in the place on the home screen: the unit's own banner has the name there, and every line counts
@@ -826,7 +847,7 @@ Rectangle {
 
 
     // ---- over everything else; the settings first: what is asked from there comes over them ----
-    SettingsPage { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onReportAsked: share.look() }
+    SettingsPage { id: settings; anchors.fill: parent; store: root; onChannelAsked: branchChoice.open(root.ownBranches()); onLogDaysAsked: logDays.open(); onLanguageAsked: languages.open(); onReportAsked: share.look() }
     WarningPanel { id: warningPanel; anchors.fill: parent; store: root }
     AppPage {
         id: appPage
@@ -855,6 +876,7 @@ Rectangle {
     VersionDialog { id: versionChoice; anchors.fill: parent; store: root }
     InfoDialog { id: info; anchors.fill: parent; store: root; onLogsAsked: logs.open(); onVersionsAsked: versionChoice.open(root.ownVersions); onShareAsked: share.askAgain() }
     LogDaysDialog { id: logDays; anchors.fill: parent; store: root }
+    LanguageDialog { id: languages; anchors.fill: parent; store: root }
     TelemetryDialog { id: share; anchors.fill: parent; store: root }
     Diagnostics { id: logs; anchors.fill: parent; u: root.u; store: root }
     Keyboard {

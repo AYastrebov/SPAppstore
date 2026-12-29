@@ -225,7 +225,7 @@ static void name_back(const char *name)
 
 void store_init(void)
 {
-  static const char *const KEEP[] = { "repos.txt", "installed.json", "auto-repos.txt", "telemetry", "telemetry-sent", "telemetry-format", "notify-off" };
+  static const char *const KEEP[] = { "repos.txt", "installed.json", "auto-repos.txt", "telemetry", "telemetry-sent", "telemetry-format", "notify-off", "language" };
   char tmp[300];
   u32 i;
   pl_mkdirs(g_st.data_dir);
@@ -247,6 +247,7 @@ void store_init(void)
   asks_load();
   auto_load();
   logs_load();
+  language_load();
   telemetry_load();
   if (g_st.updated) notify_updated_self();
   own_icons();

@@ -234,7 +234,7 @@ Rectangle {
                 anchors.top: top.bottom
                 x: 20 * u; width: parent.width - 40 * u; height: visible ? saidText.height + 28 * u : 0; radius: 20 * u; color: M.infoCard
                 Text { id: saidText; x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 48 * u; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                       text: said.text; color: M.onInfoCard; font.pixelSize: 22 * u }
+                       text: tr(said.text); color: M.onInfoCard; font.pixelSize: 22 * u }
             }
             Rectangle {                                   // how far down
                 visible: flick.contentHeight > flick.height + 1
@@ -310,7 +310,7 @@ Rectangle {
                                 onClicked: store.cancel(page.queued)
                             }
                             Text { anchors.left: ring.right; anchors.leftMargin: 18 * u; anchors.right: parent.right; anchors.rightMargin: (stopButton.visible ? 80 : 20) * u; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
-                                   text: !page.queued ? "" : ring.waiting ? "Waiting for its turn" : Phases.text(store.st.job.phase, store.st.job.done, store.st.job.total); color: M.text; font.pixelSize: 24 * u }
+                                   text: !page.queued ? "" : tr(ring.waiting ? "Waiting for its turn" : Phases.text(store.st.job.phase, store.st.job.done, store.st.job.total)); color: M.text; font.pixelSize: 24 * u }
                         }
                         StoreButton {
                             id: versionsButton
@@ -333,9 +333,9 @@ Rectangle {
                     Text {                                // why it cannot be installed, or what stands in its way
                         visible: text !== ""
                         width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: M.onWarnCard; font.pixelSize: 23 * u
-                        text: !page.app ? "" : page.app.state === "conflict" ? "Conflicts with " + page.app.conflict + ", which is installed: both have the same ID."
+                        text: tr(!page.app ? "" : page.app.state === "conflict" ? "Conflicts with " + page.app.conflict + ", which is installed: both have the same ID."
                               : page.app.state === "foreign" ? "It was not installed by the Store, which leaves it alone."
-                              : page.unsupported ? (page.app.ihu ? "It is made for IHU " + page.app.ihu + "." : "Your IHU's version could not be read.") : ""
+                              : page.unsupported ? (page.app.ihu ? "It is made for IHU " + page.app.ihu + "." : "Your IHU's version could not be read.") : "")
                     }
 
                     Changes { owner: page; list: flick; visible: page.update && page.news.length > 0 }                // before an update that is what one wants to know
@@ -346,8 +346,8 @@ Rectangle {
                     Text {
                         visible: text !== ""
                         width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: M.text3; font.pixelSize: 22 * u
-                        text: page.reading && page.words.length === 0 && page.log.length === 0 ? (page.later ? "The author's page is read after the installation." : "")
-                              : !page.reading && page.trouble !== "" && page.words.length === 0 ? "The author's page could not be read: " + page.trouble : ""
+                        text: tr(page.reading && page.words.length === 0 && page.log.length === 0 ? (page.later ? "The author's page is read after the installation." : "")
+                              : !page.reading && page.trouble !== "" && page.words.length === 0 ? "The author's page could not be read: " + page.trouble : "")
                     }
                     Skeleton { u: page.u; width: parent.width; shotHeight: store.widget ? 150 * u : 260 * u; visible: page.loads }
                     Markdown {

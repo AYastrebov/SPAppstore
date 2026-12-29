@@ -20,7 +20,7 @@ Rectangle {
         x: 24 * u; y: 22 * u; width: parent.width - 48 * u; spacing: 16 * u
         Item {
             width: parent.width; height: 40 * u
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "What's new"; color: M.text; font.pixelSize: 30 * u; font.bold: true }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: tr("What's new"); color: M.text; font.pixelSize: 30 * u; font.bold: true }
             StoreButton {
                 u: changes.u
                 visible: changes.owner.allChanges || changes.owner.log.length > changes.owner.news.length

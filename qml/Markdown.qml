@@ -93,7 +93,7 @@ Column {
     Component { id: line
         Item { height: 9 * md.u; Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: Math.max(1, Math.round(md.u)); color: M.line } } }
     Component { id: more
-        Text { width: parent ? parent.width : 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: "The page goes on, but is too long to be shown here."; color: M.text3; font.pixelSize: 22 * md.u } }
+        Text { width: parent ? parent.width : 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: tr("The page goes on, but is too long to be shown here."); color: M.text3; font.pixelSize: 22 * md.u } }
 
     Component { id: shots
         Item {
@@ -150,7 +150,7 @@ Column {
                             Text {
                                 anchors.centerIn: parent; width: parent.width - 24 * md.u; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
                                 visible: image.status !== Image.Ready; textFormat: Text.PlainText
-                                text: image.status === Image.Error ? (modelData.alt !== "" ? modelData.alt : "This picture cannot be shown") : modelData.alt; color: M.text3; font.pixelSize: 20 * md.u
+                                text: image.status === Image.Error ? (modelData.alt !== "" ? modelData.alt : tr("This picture cannot be shown")) : modelData.alt; color: M.text3; font.pixelSize: 20 * md.u
                             }
                             Rectangle { anchors.fill: parent; color: M.primary; opacity: touch.pressed ? 0.12 : 0 }
                             MouseArea { id: touch; anchors.fill: parent; enabled: image.status === Image.Ready; onClicked: md.pictureAsked(md.there(b.list), shot.pic.url) }
@@ -159,6 +159,6 @@ Column {
                 }
             }
             Text { id: gone; visible: strip.lost !== ""; anchors.bottom: parent.bottom; width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                   text: "Picture not shown: " + strip.lost; color: M.text3; font.pixelSize: 20 * md.u }
+                   text: tr("Picture not shown: " + strip.lost); color: M.text3; font.pixelSize: 20 * md.u }
         } }
 }

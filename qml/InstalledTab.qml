@@ -111,6 +111,6 @@ SwipeList {
         parent: tabList.contentItem               // where the rows would be
         visible: store.online && tabList.count === 0
         x: tabList.rowX; width: tabList.width; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u
-        text: store.installed.length > 0 ? "Nothing installed matches \"" + tabList.query + "\"." : "Nothing installed by the Store yet. Apps that came with the unit are not listed here and are never changed."
+        text: tr(store.installed.length > 0 ? "Nothing installed matches \"" + tabList.query + "\"." : "Nothing installed by the Store yet. Apps that came with the unit are not listed here and are never changed.")
     }
 }

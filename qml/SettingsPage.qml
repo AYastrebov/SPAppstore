@@ -17,6 +17,7 @@ Rectangle {
     color: "transparent"
     signal channelAsked()
     signal logDaysAsked()
+    signal languageAsked()
     signal reportAsked()
     function open(button) { before = store.notice; flick.contentY = 0; way.open(button) }
     function close() { way.close() }
@@ -46,7 +47,7 @@ Rectangle {
                     icon: "icon-back.png"; label: "Close"
                     onClicked: settings.close()
                 }
-                Text { x: gear.x + gear.width + 14 * u; anchors.verticalCenter: parent.verticalCenter; text: "Settings"; color: M.text; font.pixelSize: (store.widget ? 32 : 38) * u }
+                Text { x: gear.x + gear.width + 14 * u; anchors.verticalCenter: parent.verticalCenter; text: tr("Settings"); color: M.text; font.pixelSize: (store.widget ? 32 : 38) * u }
             }
             Rectangle {                                   // a choice that could not be kept says so here: the page below is out of sight
                 id: trouble
@@ -57,7 +58,7 @@ Rectangle {
                 Text {
                     id: troubleText
                     x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 48 * u; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                    text: store.notice; color: M.onInfoCard; font.pixelSize: 22 * u
+                    text: tr(store.notice); color: M.onInfoCard; font.pixelSize: 22 * u
                 }
             }
             Rectangle {                                   // how far down
@@ -76,6 +77,19 @@ Rectangle {
                     id: body
                     y: 60 * u * (1 - way.part(1)); width: parent.width; spacing: (store.widget ? 20 : 28) * u
 
+                    SettingGroup {
+                        u: settings.u; title: "Language"
+                        visible: !!settings.s.languages && settings.s.languages.length > 0
+                        SettingRow {                      // core/store/language.c; it says so in English too, for whoever ends up in the wrong one
+                            u: settings.u
+                            title: tr("Language") + (store.language !== "en" ? " / Language" : "")
+                            about: { var l = settings.s.languages, name = "English"
+                                     for (var i = 0; l && i < l.length; i++) if (l[i].id === store.language) name = l[i].name
+                                     return settings.s.language === "" ? tr("Automatic") + ": " + name : name }
+                            button: "Change"; active: store.online
+                            onClicked: settings.languageAsked()
+                        }
+                    }
                     SettingGroup {
                         opacity: way.part(1)
                         u: settings.u; title: "Updates"

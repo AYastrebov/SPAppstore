@@ -133,7 +133,7 @@ MOVES = """    property string which: ""
     function press(label) { var b = mine(label); check("its card has a button " + label, !!b, which); if (b) b.clicked() }
     property int ticks: 0
     property var steps: [
-        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); tap("No thanks") }],
+        [function () { return read(2) && having("asking").visible }, function () { last = having("asking"); tap("No thanks") }],
         [function () { return s.telemetry.asked && read(2) }, function () { last = having("channelAsked"); last.open(called("settingsIcon")) }],
         [function () { return !!text("Show notifications") }, function () { check("the settings open out of their button", last.visible && called("settingsGear").x < 130, called("settingsGear").x); last.close() }],
         [function () { return !last.visible }, function () { check("and go back into it", !last.visible, ""); last = having("logsAsked"); last.open(called("infoIcon")) }],
@@ -171,7 +171,7 @@ TILES = """    property string which: ""
     function drawn() { var n = 0; each(s, function (c) { if (c.callOff && c.app && seen(c) && c.opacity === 1 && c.width > 60) n++ }); return n }
     function all(what) { var l = list(); check(what, l && l.across >= 3 && l.count === Math.ceil(s.offers.length / l.across) && drawn() >= Math.min(l.across, s.offers.length) && Math.abs(l.contentY - l.originY) < 1, l ? l.count + " rows of " + l.across + ", " + drawn() + " drawn" : "no list") }
     property var steps: [
-        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); tap("No thanks") }],
+        [function () { return read(2) && having("asking").visible }, function () { last = having("asking"); tap("No thanks") }],
         [function () { return s.telemetry.asked && read(2) }, function () { check("a list as shipped", s.view === "list" && !drawn(), s.view); tap("Change view") }],
         [function () { return !!button("Pictures and names") }, function () { tap("Pictures and names") }],
         [function () { return s.view === "names" && !!button("Change view") && list().arrive === 1 }, function () { all("the apps are there as tiles"); check("with their names", !!text(s.offers[0].app.name), ""); tap("Change view") }],

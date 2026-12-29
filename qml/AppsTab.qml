@@ -132,15 +132,15 @@ Item {
                     Text { id: author; visible: app.author !== ""; width: app.author !== "" ? Math.min(implicitWidth, parent.width - facts.width - 16 * u) : 0; elide: Text.ElideRight
                            textFormat: Text.PlainText; text: app.author; color: appRow.unsupported ? M.text3 : M.text; font.pixelSize: 22 * u }
                     Text { id: facts; x: app.author !== "" ? author.width + 16 * u : 0
-                           text: appRow.otherIhu; color: appRow.unsupported ? M.text3 : M.text2; font.pixelSize: 22 * u }
+                           text: tr(appRow.otherIhu); color: appRow.unsupported ? M.text3 : M.text2; font.pixelSize: 22 * u }
                 }
                 Text { id: about; width: parent.width; wrapMode: Text.WordWrap; visible: text !== ""
                        maximumLineCount: 2; elide: Text.ElideRight; textFormat: Text.PlainText
-                       text: appRow.unsupported ? (store.st && store.st.ihu ? "Your IHU is not supported for this application"
+                       text: appRow.unsupported ? tr(store.st && store.st.ihu ? "Your IHU is not supported for this application"
                                                                           : "Your IHU's version could not be read, so this cannot be installed")
-                             : app.state === "foreign" ? "Already on the unit, not installed by the Store. The Store leaves it alone."
-                             : app.state === "self" ? "This is the Store itself."
-                             : appRow.conflict ? "Conflicts with " + app.conflict + ", which is installed: both have the same ID."
+                             : app.state === "foreign" ? tr("Already on the unit, not installed by the Store. The Store leaves it alone.")
+                             : app.state === "self" ? tr("This is the Store itself.")
+                             : appRow.conflict ? tr("Conflicts with " + app.conflict + ", which is installed: both have the same ID.")
                              : app.summary
                        color: appRow.unsupported ? M.text3 : M.text2; font.pixelSize: 21 * u }
                 Item {                            // where it comes from: only where there is something to choose
@@ -150,7 +150,7 @@ Item {
                         id: from
                         u: store.u
                         anchors.bottom: parent.bottom; most: parent.width
-                        text: appRow.one.from >= 0 ? "From " + store.repoText(store.repos[appRow.one.from]) : appRow.one.same.length + " repositories"
+                        text: tr(appRow.one.from >= 0 ? "From " + store.repoText(store.repos[appRow.one.from]) : appRow.one.same.length + " repositories")
                         label: "Repositories of " + app.name
                         active: store.free && !appRow.queued
                         onClicked: appsTab.sourcesAsked(appRow.one)
@@ -271,12 +271,12 @@ Item {
             visible: store.online && appsTab.shown.length === 0 && (store.offers.length > 0 || store.jobText() === "")
             parent: appsTab.tiles ? grid.contentItem : tabList.contentItem
             x: appsTab.list.rowX + 4 * u; width: tabList.width - 8 * u; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u; textFormat: Text.PlainText
-            text: appsTab.hiddenApps > 0 && appsTab.query !== "" ? "No supported app matches \"" + appsTab.query + "\". " + appsTab.leftText()
+            text: tr(appsTab.hiddenApps > 0 && appsTab.query !== "" ? "No supported app matches \"" + appsTab.query + "\". " + appsTab.leftText()
                   : appsTab.hiddenApps > 0 ? appsTab.leftText()
                   : store.offers.length > 0 ? "Nothing matches \"" + appsTab.query + "\". Discover, on the Repositories tab, may have a repository with it."
                   : store.repos.length === 0 ? "No repositories yet. On the Repositories tab, Discover shows public ones, and Add repository takes a GitHub name (user/repo) or a web address."
                   : store.allOff() ? "Every repository is switched off. Switch one on, on the Repositories tab."
-                                          : "No apps listed. Refresh on the Repositories tab; the unit needs an internet connection."
+                                          : "No apps listed. Refresh on the Repositories tab; the unit needs an internet connection.")
         }
     }
     AppGrid {

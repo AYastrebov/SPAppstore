@@ -42,7 +42,7 @@ Rectangle {
         Text {
             id: title
             x: 32 * u; y: (store.widget ? 14 : 28) * u; width: parent.width - 64 * u; wrapMode: Text.WordWrap
-            text: share.open ? "What is sent" : share.again ? "Share car metrics again?" : "Help Us Help You"; color: M.text; font.pixelSize: 34 * u
+            text: tr(share.open ? "What is sent" : share.again ? "Share car metrics again?" : "Help Us Help You"); color: M.text; font.pixelSize: 34 * u
         }
         Rectangle {                               // there is more than fits
             visible: flick.contentHeight > flick.height + 1
@@ -60,12 +60,12 @@ Rectangle {
                 objectName: "telemetryText"
                 width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: M.text2; font.pixelSize: (share.open ? 22 : 24) * u
                 text: share.open ? share.lines(share.t ? share.t.report : "")
-                                   + "\n\nThe model year is worked out in the car from the VIN. The VIN itself is never sent.\n\nWhat each line means: github.com/aaayd/SPAppstore, docs/telemetry.md"
-                    : (share.again ? "You have shared them before, with another version of Homebrew. This sends them once more."
+                                   + tr("\n\nThe model year is worked out in the car from the VIN. The VIN itself is never sent.\n\nWhat each line means: github.com/aaayd/SPAppstore, docs/telemetry.md")
+                    : tr((share.again ? "You have shared them before, with another version of Homebrew. This sends them once more."
                        : "Would you share some information about your hardware? It helps us understand which cars Homebrew runs on, and make it better.\n\n"
                          + "It is sent once, and again only if we change what we ask for. Never your VIN, your location or anything that names you.\n\n"
                          + "You can change your mind in the settings at any time.")
-                      + (share.t && share.t.preview ? "\n\nThis test version sends nothing yet. You can see what it would send." : "")
+                      + (share.t && share.t.preview ? "\n\nThis test version sends nothing yet. You can see what it would send." : ""))
             }
         }
         Item {

@@ -55,7 +55,7 @@ view/           main.cpp, shell.cpp (the HMI), network.cpp (the network permit),
 qml/            Store.qml (state and requests) and one file for each part of the screen
 ihu/            the unit's compiler set-up, import lists and manifest
 ihu/openihu/    the few files of the OpenIHU SDK that the build needs
-tools/          repo-tool.py (for repository makers), deploy-vbf.py, preview.py (the Store in a window on a PC)
+tools/          repo-tool.py (for repository makers), translations.py (what is not translated), deploy-vbf.py, preview.py (the Store in a window on a PC)
 tests/          selftest.py and its parts, screen.py; arm_unit.py, arm_view.py, names.py, emulate.py for the unit's programs
 ```
 
@@ -242,6 +242,7 @@ updates. [updating.md](updating.md) has the steps on the unit and what is still 
 | Repository tool: `add`, `remove`, `check` of a folder and of a published repository, `test` | tested on a PC, in the same self-test |
 | Self-update: refusal of a version that is not newer, replacing the running service both ways, a file in use, power-cut-safe staging | tested on a PC, in the same self-test |
 | The unit's programs: the same installs, updates, Discover, queue and USB as above, damaged files at the start, repositories that are wrong on purpose | run on an **emulated IHU 3.0 and 3.2** (`tests/arm_unit.py`), not in a car |
+| Languages: the choice, a file of the user's own, broken files; that each file in `qml/lang` is sound | **tested on a PC**: `tests/part_language.py`, `tests/screen.py`, `tools/translations.py`. Not seen in a car yet, nor what language a unit reports |
 | Screen (QML) | driven on a PC with Qt 6 (`tests/screen.py`) and, for less of it, with the unit's Qt 5.1 (`tests/screen51.py`) |
 | `SPAppstoreService.exe`, `SPAppstore.exe` for the unit | **run on one car**: opened from the tile, went online, installed and removed apps without a restart |
 

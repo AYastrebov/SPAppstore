@@ -39,6 +39,8 @@ int install_back(void);                                        /* at the start: 
 void queue_json(st_buf *b);                                    /* with the lock held */
 
 /* logs.c */
+void language_load(void);
+void language_json(st_buf *b);                                 /* with the lock held */
 void logs_load(void);
 void logs_clear(void);                                         /* all in the folder the apps share, but for those that are open */
 

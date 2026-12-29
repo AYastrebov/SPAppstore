@@ -25,7 +25,7 @@ Rectangle {
     Text {
         visible: store.compact && !store.online
         anchors.right: gear.left; anchors.rightMargin: 10 * u; anchors.verticalCenter: parent.verticalCenter
-        text: "starting..."; color: M.text2; font.pixelSize: 24 * u
+        text: tr("starting..."); color: M.text2; font.pixelSize: 24 * u
     }
     SettingsButton {
         id: gear

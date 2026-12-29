@@ -38,13 +38,13 @@ Rectangle {
         Column {
             id: body
             x: 28 * u; y: 28 * u; width: box.wide - 56 * u; spacing: 18 * u       // as wide as in the end: no word changes its line on the way
-            Text { x: 52 * u + 24 * u * (1 - way.part(0)); opacity: way.part(0); text: "About this unit"; color: M.text; font.pixelSize: 34 * u }
+            Text { x: 52 * u + 24 * u * (1 - way.part(0)); opacity: way.part(0); text: tr("About this unit"); color: M.text; font.pixelSize: 34 * u }
             Repeater {
                 model: info.lines
                 Item {
                     width: body.width; height: 34 * u; opacity: way.part(1 + index)
-                    Text { text: modelData[0]; color: M.text2; font.pixelSize: 24 * u }
-                    Text { x: 230 * u; width: parent.width - x; elide: Text.ElideRight; text: modelData[1]; color: M.text; font.pixelSize: 24 * u }
+                    Text { text: tr(modelData[0]); color: M.text2; font.pixelSize: 24 * u }
+                    Text { x: 230 * u; width: parent.width - x; elide: Text.ElideRight; text: tr(modelData[1]); color: M.text; font.pixelSize: 24 * u }
                 }
             }
             StoreButton {                         // they were shared by another version than this one: once more, if the user likes to

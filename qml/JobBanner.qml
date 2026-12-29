@@ -46,10 +46,10 @@ Item {
             anchors.left: disc.right; anchors.leftMargin: 18 * u; anchors.right: count.left; anchors.rightMargin: 16 * u
             anchors.verticalCenter: disc.verticalCenter; spacing: 2 * u
             Text { visible: !banner.small; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                   text: banner.said.title; color: M.text; font.pixelSize: 26 * u }
+                   text: tr(banner.said.title); color: M.text; font.pixelSize: 26 * u }
             Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
                    wrapMode: banner.over ? Text.Wrap : Text.NoWrap; maximumLineCount: banner.over ? (banner.small ? 2 : 6) : 1
-                   text: !banner.small ? banner.said.detail : banner.over ? banner.said.title + ". " + banner.said.detail : banner.said.line ? banner.said.line : banner.said.detail; color: banner.small ? M.text : M.text2; font.pixelSize: 22 * u }
+                   text: !banner.small ? tr(banner.said.detail) : banner.over ? tr(banner.said.title) + ". " + tr(banner.said.detail) : tr(banner.said.line ? banner.said.line : banner.said.detail); color: banner.small ? M.text : M.text2; font.pixelSize: 22 * u }
         }
         StoreButton {                             // not the apps that still wait; or, when it is over, enough of that
             id: cross
@@ -64,7 +64,7 @@ Item {
             onClicked: if (rest) store.act("/api/queue/stop"); else if (stop) store.cancel(store.running()); else store.outcome = null
         }
         Text { id: count; anchors.right: cross.visible ? cross.left : parent.right; anchors.rightMargin: (cross.visible ? 4 : 24) * u; anchors.verticalCenter: disc.verticalCenter
-               text: banner.said.count; color: M.text2; font.pixelSize: 22 * u }
+               text: tr(banner.said.count); color: M.text2; font.pixelSize: 22 * u }
 
         Rectangle {                               // the bar: it fills when the size is known, and runs when not
             id: track

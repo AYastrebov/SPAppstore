@@ -16,7 +16,7 @@ Column {
             id: ihuText
             x: 24 * u; y: 14 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
             color: M.text; font.pixelSize: 24 * u
-            text: "Which IHU does this car have? The 3.1 is only in 90-series cars built from week 46 of 2017 to week 16 of 2018. Later cars have the 3.2."
+            text: tr("Which IHU does this car have? The 3.1 is only in 90-series cars built from week 46 of 2017 to week 16 of 2018. Later cars have the 3.2.")
                   + (store.st && store.st.board ? "\nBoard " + store.st.board : "")
         }
         Row {
@@ -39,7 +39,7 @@ Column {
         Text {
             x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 250 * u; elide: Text.ElideRight
             color: M.onInfoCard; font.pixelSize: 24 * u
-            text: "Homebrew " + store.upd.version + " is available  (" + store.sizeText(store.upd.size) + ")"
+            text: tr("Homebrew " + store.upd.version + " is available  (" + store.sizeText(store.upd.size) + ")")
         }
         StoreButton {
             u: store.u
@@ -61,9 +61,9 @@ Column {
         Column {
             x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 250 * u; spacing: 2 * u
             Text { width: parent.width; elide: Text.ElideRight; color: M.text; font.pixelSize: 25 * u
-                   text: store.updating || store.updates.length === updatesCard.all ? store.count(store.updates.length, store.updating ? "more app" : "app") + (store.updates.length === 1 ? " has" : " have") + " an update" : store.updates.length + " of " + updatesCard.all + " updates can go in together" }
+                   text: tr(store.updating || store.updates.length === updatesCard.all ? store.count(store.updates.length, store.updating ? "more app" : "app") + (store.updates.length === 1 ? " has" : " have") + " an update" : store.updates.length + " of " + updatesCard.all + " updates can go in together") }
             Text { width: parent.width; elide: Text.ElideRight; color: M.text2; font.pixelSize: 21 * u; textFormat: Text.PlainText
-                   text: store.namesOf(store.updates, 99) }
+                   text: tr(store.namesOf(store.updates, 99)) }
         }
         StoreButton {
             u: store.u
@@ -81,7 +81,7 @@ Column {
             id: netText
             x: 24 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - (allowButton.visible ? 330 : 32) * u
             wrapMode: Text.Wrap; color: M.danger; font.pixelSize: 22 * u
-            text: (store.apps.length > 0 ? "No connection. The apps are those listed the last time. " : "") + store.netError()
+            text: tr((store.apps.length > 0 ? "No connection. The apps are those listed the last time. " : "") + store.netError())
         }
         StoreButton {
             u: store.u
@@ -97,11 +97,11 @@ Column {
     }
     Text {
         visible: store.notice !== ""
-        width: parent.width; wrapMode: Text.WordWrap; text: store.notice; color: store.notice === store.thanks ? M.text2 : M.danger; font.pixelSize: 24 * u
+        width: parent.width; wrapMode: Text.WordWrap; text: tr(store.notice); color: store.notice === store.thanks ? M.text2 : M.danger; font.pixelSize: 24 * u
     }
     Text {
         visible: !store.online
         width: parent.width; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u
-        text: "Waiting for the Store service. If this stays, tap the i, then Logs, and take a photo of what it says."
+        text: tr("Waiting for the Store service. If this stays, tap the i, then Logs, and take a photo of what it says.")
     }
 }
