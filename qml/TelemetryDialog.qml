@@ -1,6 +1,8 @@
 // SPAppstore - "Help Us Help You": asked once and never again, whatever the answer is; the settings have a switch for it. The
 // info page opens it to share them again.
 // It shows the very text that is sent (core/store/telemetry.c). Nothing is sent before the user presses Share.
+// The service is told as soon as the question is there, so that it does not come again if there is never an answer. The unit
+// and the car are only read for the report when the user wants to see it, or shares it: a no needs nothing of that.
 import QtQuick 2.0
 import "Material.js" as M
 
@@ -16,10 +18,11 @@ Rectangle {
     visible: false
     color: M.scrim
     property bool again: false                    // they were shared before, with another version
-    function ask() { asking = true; again = false; open = false; show() }
+    function ask() { asking = true; again = false; open = false; show(); store.request("POST", "/api/telemetry/asked", function (r) {}) }
     function askAgain() { asking = true; again = true; open = false; show() }
-    function look() { asking = false; again = false; open = true; show() }
-    function show() { flick.contentY = 0; visible = true; store.request("POST", "/api/telemetry/look", function (r) { store.poll() }) }
+    function look() { asking = false; again = false; open = true; show(); read() }
+    function show() { flick.contentY = 0; visible = true }
+    function read() { store.request("POST", "/api/telemetry/look", function (r) { store.poll() }) }
     function answer(on) {
         visible = false
         // when the state after it is there; an error is said already
@@ -74,7 +77,7 @@ Rectangle {
                 visible: share.asking
                 width: 250 * u; height: 72 * u; kind: "text"
                 label: share.open ? "Back" : "See what is sent"
-                onClicked: { share.open = !share.open; flick.contentY = 0 }
+                onClicked: { share.open = !share.open; flick.contentY = 0; if (share.open) share.read() }
             }
             StoreButton {
                 u: share.u

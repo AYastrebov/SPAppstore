@@ -70,6 +70,8 @@ class Service(http.server.BaseHTTPRequestHandler):
             svc["log-days"] = int(self.path.split("=")[1])
         if self.path.startswith("/api/telemetry?on="):
             svc["telemetry"].update(asked=True, on=self.path.endswith("1"), state=svc.get("share-state", "sent") if self.path.endswith("1") else svc["telemetry"]["state"], before=svc["telemetry"]["before"] or self.path.endswith("1") and "share-state" not in svc)
+        if self.path == "/api/telemetry/asked":
+            svc["telemetry"]["asked"] = True
         if self.path == "/api/telemetry/again":
             svc["telemetry"].update(again=False, state=svc.get("share-state", "sent"))
         if self.path == "/api/telemetry/look":
@@ -1774,11 +1776,13 @@ def main():
         seen = " ".join(texts(page())) if page() else ""
         check("the question comes, and says what is never sent", "Help Us Help You" in seen and "Never your VIN" in seen and "test version" not in seen, seen)
         check("nothing is agreed to by that", not any(p.startswith("/api/telemetry?") for p in svc["posts"]))
+        check("the service knows at once that it was asked, and reads nothing for it", svc["posts"].count("/api/telemetry/asked") == 1 and "/api/telemetry/look" not in svc["posts"], svc["posts"][-3:])
         picture("share")
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(4, 500))
         wait(0.3)
         check("a touch beside it is no answer", page() is not None)
         tap("See what is sent")
+        wait(1)
         shown = named("telemetryText").property("text")
         check("it shows the whole report, value for value", json.loads(shown.split("\n\n")[0]) == json.loads(REPORT) and "worked out in the car from the VIN" in shown and "docs/telemetry.md" in shown, shown)
         picture("share-report")

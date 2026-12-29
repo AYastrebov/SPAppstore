@@ -51,8 +51,8 @@ Item {
     function old() { var n = 0; for (var i = 0; i < s.installed.length; i++) if (s.installed[i].versionCode < 100) n++; return n }
     // [what to wait for, what to do then]
     property var steps: [
-        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); check("the question about the hardware report comes", last.visible && !!text("Never your VIN"), ""); tap("See what is sent") }],
-        [idle, function () { check("it shows the report", !!text('"model_code"'), ""); tap("Back"); tap("No thanks") }],
+        [function () { return read(2) && having("asking").visible }, function () { last = having("asking"); check("the question about the hardware report comes", last.visible && !!text("Never your VIN"), ""); tap("See what is sent") }],
+        [function () { return idle() && s.telemetry.report !== "" }, function () { check("it shows the report", !!text('"model_code"'), ""); tap("Back"); tap("No thanks") }],
         [function () { return s.telemetry.asked && idle() }, function () { check("a no is kept", !last.visible && !s.telemetry.on, JSON.stringify(s.telemetry)) }],
         [function () { return read(2) }, function () { rows("apps", s.offers.length); s.tab = "installed" }],
         [idle, function () { rows("installed", s.installed.length); s.tab = "repos" }],
