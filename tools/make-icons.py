@@ -180,6 +180,21 @@ def button_icons():
     apps, d = canvas()                                     # four tiles
     for x, y in ((3.4, 3.4), (13.4, 3.4), (3.4, 13.4), (13.4, 13.4)):
         d.rounded_rectangle([pt(x, y), pt(x + 7.2, y + 7.2)], 2 * k, fill=255)
+    def tile(d, x, y, side, r):
+        d.rounded_rectangle([pt(x, y), pt(x + side, y + side)], r * k, fill=255)
+    view_list, d = canvas()                                # how the apps are listed: a picture and a line, three times
+    for y in (3.6, 9.7, 15.8):
+        tile(d, 3, y, 4.6, 1.3)
+        stroke(d, (11, y + 2.3), (20, y + 2.3), wide=2.2)
+    view_names, d = canvas()                               # tiles with a line under each
+    for x in (3.2, 13.6):
+        for y in (2.6, 13):
+            tile(d, x, y, 6.6, 1.8)
+            stroke(d, (x + 1, y + 8.5), (x + 5.6, y + 8.5), wide=1.5)
+    view_pictures, d = canvas()                            # nothing but tiles
+    for x in (3, 9.7, 16.4):
+        for y in (3, 9.7, 16.4):
+            tile(d, x, y, 4.6, 1.3)
     repos, d = canvas()                                    # sheets on top of each other
     stroke(d, (3.6, 16), (12, 20.4), (20.4, 16))
     stroke(d, (3.6, 11.8), (12, 16.2), (20.4, 11.8))
@@ -194,9 +209,10 @@ def button_icons():
         d.ellipse([pt(x - 2.1, 9.9), pt(x + 2.1, 14.1)], fill=255)
     text3 = (142, 145, 143, 0)                             # of qml/Material.js, as onGood and onInfoCard are
     inks.update({"install": (211, 227, 253, 0), "update": (10, 56, 24, 0), "versions": (215, 227, 248, 0), "warning": (255, 202, 69, 0), "manage": (196, 199, 197, 0), "more": (215, 227, 248, 0), "apps": (215, 227, 248, 0), "repos": (215, 227, 248, 0)})
+    inks.update({"view-" + name: (215, 227, 248, 0) for name in ("list", "names", "pictures")})
     inks.update({name: text3 for name in ("install-off", "update-off", "done", "blocked", "waiting")})
     for name, pic in (("install", install), ("install-off", install), ("update", update), ("update-off", update), ("done", check), ("blocked", blocked),
-                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("back", back), ("down", down), ("settings", gear), ("info", info), ("check", check), ("here", check), ("go", go), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove), ("warning", warning), ("manage", manage), ("more", more), ("apps", apps), ("repos", repos)):
+                      ("waiting", waiting), ("versions", versions), ("branch", branch), ("back", back), ("down", down), ("settings", gear), ("info", info), ("check", check), ("here", check), ("go", go), ("tick", tick), ("search", search), ("clear", clear), ("refresh", refresh), ("edit", edit), ("remove", remove), ("warning", warning), ("manage", manage), ("more", more), ("apps", apps), ("repos", repos), ("view-list", view_list), ("view-names", view_names), ("view-pictures", view_pictures)):
         out = Image.new("RGBA", (96, 96), inks.get(name, (255, 255, 255, 0)))
         out.putalpha(pic.resize((96, 96), Image.LANCZOS))
         out.save(os.path.join(APP, "qml", "icon-%s.png" % name), optimize=True)

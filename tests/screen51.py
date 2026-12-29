@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The screen on the Qt that a unit has, 5.1, with the PC's service and made-up repositories behind it.
 
-  python tests/screen51.py [full] [home] [full-moves] [home-moves]      after python build.py host; four minutes. Needs openssl and 7-Zip.
+  python tests/screen51.py [full] [home] [full-moves] [home-moves] [full-tiles] [home-tiles]      after python build.py host; four minutes. Needs openssl and 7-Zip.
 
 tests/screen.py tests much more, but on Qt 6, and that is not the same: with 1.1.6 the list of the repositories stayed
 empty in a car, as Qt 5.1 calls onXChanged for a first value where Qt 6 does not. Here every list has to have as many
@@ -159,6 +159,38 @@ MOVES = """    property string which: ""
         [function () { return list().count === last - 1 }, function () { check("then the list is one shorter", list().count === last - 1 && !called("bin"), list().count); console.log("THE END"); Qt.quit() }]]
 """
 
+# The apps as tiles, and as pictures alone
+TILES = """    property string which: ""
+    function how() { for (var i = 0; i < s.offers.length; i++) if (s.offers[i].app.id === which) return s.offers[i].app.state; return "" }
+    function count(name) { var n = 0; each(s, function (c) { if (c.objectName === name && seen(c)) n++ }); return n }
+    function pick() { for (var i = 0; i < s.offers.length; i++) { var o = s.offers[i]; if (!s.hasToChoose(o) && o.app.state === "available" && o.app.supported !== false) { which = o.app.id; return o.app } } return null }       // only one repository has it: no question
+    function show() { var l = list(); for (var i = 0; i < l.count; i++) if (l.model[i].app.id === which) l.positionViewAtIndex(i, 1) }
+    function mine(label) { var r = null; each(s, function (c) { if (c.label === label && c.clicked && seen(c)) for (var p = c; p && p !== w; p = p.parent) if (p.app && p.app.id === which) r = c }); return r }       // on its card
+    function press(label) { var b = mine(label); check("its card has a button " + label, !!b, which); if (b) b.clicked() }
+    function tile() { var r = null; each(s, function (c) { if (c.tapped && c.app && c.app.id === which && seen(c)) r = c }); return r }
+    function drawn() { var n = 0; each(s, function (c) { if (c.tapped && c.app && seen(c) && c.opacity === 1 && c.width > 60) n++ }); return n }
+    function all(what) { var l = list(); check(what, l && l.across >= 3 && l.count === Math.ceil(s.offers.length / l.across) && drawn() >= Math.min(l.across, s.offers.length) && Math.abs(l.contentY - l.originY) < 1, l ? l.count + " rows of " + l.across + ", " + drawn() + " drawn" : "no list") }
+    property var steps: [
+        [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); tap("No thanks") }],
+        [function () { return s.telemetry.asked && read(2) }, function () { check("a list as shipped", s.view === "list" && !drawn(), s.view); tap("Change view") }],
+        [function () { return !!button("Pictures and names") }, function () { tap("Pictures and names") }],
+        [function () { return s.view === "names" && !!button("Change view") && list().arrive === 1 }, function () { all("the apps are there as tiles"); check("with their names", !!text(s.offers[0].app.name), ""); tap("Change view") }],
+        [function () { return !!button("Pictures only") }, function () { tap("Pictures only") }],
+        [function () { return s.view === "pictures" && !!button("Change view") && list().arrive === 1 }, function () { all("and as pictures alone"); check("without their names", !text(s.offers[0].app.name), ""); s.switchRepo(1, false) }],
+        [function () { return s.repos[1].on === false && idle() && !!pick() && !!tile() }, function () { check("the service keeps that", s.st.view === "pictures", s.st.view); tile().tapped() }],
+        [function () { return s.updating || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
+        [function () { return s.updating && s.loaded > 0 && tile().stops }, function () { check("a tap installs it, and it shows how far that is", how() === "available" && !!called("crossBadge"), how()); tile().tapped() }],
+        [function () { return idle() && !tile().coming }, function () { check("another one calls it off", how() === "available" && s.notice === "" && !s.outcome, s.notice); tile().tapped() }],
+        [function () { return !!called("landingTick") }, function () { check("installed: a tick is in the place of the ring", how() === "installed", how()) }],
+        [function () { return !called("landingTick") && idle() }, function () { check("and stays on its picture", tile().here && !tile().canInstall, ""); tile().tapped() }],
+        [function () { page = called("appPage"); return page && page.grown === 1 }, function () { check("one that is here opens its page", page.appId === which, page.appId); page.close() }],
+        [function () { return !called("appPage") }, function () { s.tab = "installed" }],
+        [function () { return !!button("Uninstall") }, function () { check("what is installed stays a list", !button("Change view") && list().count === s.installed.length, list().count); s.tab = "apps" }],
+        [function () { return !!button("Change view") }, function () { tap("Change view") }],
+        [function () { return !!button("List") }, function () { tap("List") }],
+        [function () { return s.view === "list" && !!button("Change view") }, function () { rows("and the cards again", s.offers.length); console.log("THE END"); Qt.quit() }]]
+"""
+
 
 def qt():
     d = os.path.join(HERE, "build", "qt51")
@@ -183,8 +215,8 @@ def main():
     sys.path[:0] = [os.path.join(HERE, "tools"), os.path.join(HERE, "tests")]
     import preview
     good = total = 0
-    for run in [a for a in sys.argv[1:] if a.split("-")[0] in SIZES] or [n + m for m in ("", "-moves") for n in SIZES]:
-        name, moves = run.split("-")[0], run.endswith("-moves")
+    for run in [a for a in sys.argv[1:] if a.split("-")[0] in SIZES] or [n + m for m in ("", "-moves", "-tiles") for n in SIZES]:
+        name, moves = run.split("-")[0], "-" in run
         preview.stop_service()
         time.sleep(0.3)
         if preview.answers():
@@ -196,7 +228,7 @@ def main():
         text = DRIVER.replace("@QML@", "file:///" + os.path.join(HERE, "qml").replace("\\", "/")).replace("@W@", str(SIZES[name][0])).replace("@H@", str(SIZES[name][1]))
         if moves:
             i, j = text.index("    property var steps: ["), text.index("    property var place: null")
-            text = text[:i] + MOVES + text[j:]
+            text = text[:i] + (TILES if run.endswith("-tiles") else MOVES) + text[j:]
             text = text.replace("waited < 100", "waited < 200").replace("waited >= 100", "waited >= 200").replace("in 10 seconds", "in 20 seconds")
         path = os.path.join(HERE, "build", "qt51", "driver-%s.qml" % run)
         open(path, "w").write(text)

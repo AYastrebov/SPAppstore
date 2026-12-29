@@ -12,7 +12,8 @@ Item {
     property real u: store.u
     signal versionsAsked(var item)
     property bool installedOnly: store.side === "installed"
-    property var list: installedOnly ? installedList : tabList
+    property bool tiles: store.view !== "list"
+    property var list: installedOnly ? installedList : tiles ? grid : tabList
     property real slip: list.slip
     // the installed ones whose options are out, by ID: as many as one likes, and they stay so when the list is made anew
     property var opened: ({})
@@ -50,12 +51,22 @@ Item {
         }
         return groups[0].concat(groups[1], groups[2], groups[3])
     }
-    function search(text) { store.release(); query = text.trim(); tabList.toTop(); installedList.toTop() }
+    function search(text) { store.release(); query = text.trim(); tabList.toTop(); grid.toTop(); installedList.toTop() }
     function leftText() {
         return store.count(hiddenApps, "app") + (hiddenApps === 1 ? " is" : " are") + " hidden: " + (store.st && store.st.ihu ? "not supported on this IHU." : "your IHU's version could not be read.")
                + " Tap Supported to show " + (hiddenApps === 1 ? "it." : "them.")
     }
-    function filter(on) { store.release(); supportedOnly = on; tabList.toTop() }
+    function filter(on) { store.release(); supportedOnly = on; tabList.toTop(); grid.toTop() }
+    function keyOf(offer) { return group(offer.app) + " " + offer.app.id + " " + offer.app.name.toLowerCase() }
+    function change(view) {                       // cards or tiles: from the top, and they come in
+        store.release()
+        store.setView(view)
+        list.toTop(); store.foldTo(0)
+        if (tiles) grid.enter(); else fadeIn()
+    }
+    function fadeIn() { tabList.opacity = 1; installedList.opacity = 1; grid.opacity = 1; turns.restart() }
+    property bool moves: list.moving
+    onMovesChanged: if (moves) views.open = false
     function countText(text) {
         if (installedOnly && text.trim() !== "") { var here = installedList.pick(text).length; return here === 0 ? "Nothing matches so far." : here === 1 ? "1 app matches." : here + " apps match." }
         if (text.trim() === "") return "Type part of an app's name, its author, its package ID, or the name or owner of its repository."
@@ -65,10 +76,10 @@ Item {
     }
 
     SwipeList {
-        id: tabList; store: appsTab.store; visible: !appsTab.installedOnly
+        id: tabList; store: appsTab.store; visible: !appsTab.installedOnly && !appsTab.tiles
         anchors.fill: parent; lead: appsTab.above + searchBar.height; tail: appsTab.tail
-        rows: appsTab.shown
-        keyOf: function (offer) { return appsTab.group(offer.app) + " " + offer.app.id + " " + offer.app.name.toLowerCase() }
+        rows: appsTab.tiles ? [] : appsTab.shown
+        keyOf: appsTab.keyOf
         delegate: Rectangle {
             id: appRow
             property var one: tabList.now(index, modelData)
@@ -258,8 +269,8 @@ Item {
         }
         Text {
             visible: store.online && appsTab.shown.length === 0 && (store.offers.length > 0 || store.jobText() === "")
-            parent: tabList.contentItem
-            x: tabList.rowX + 4 * u; width: tabList.width - 8 * u; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u; textFormat: Text.PlainText
+            parent: appsTab.tiles ? grid.contentItem : tabList.contentItem
+            x: appsTab.list.rowX + 4 * u; width: tabList.width - 8 * u; wrapMode: Text.WordWrap; color: M.text2; font.pixelSize: 26 * u; textFormat: Text.PlainText
             text: appsTab.hiddenApps > 0 && appsTab.query !== "" ? "No supported app matches \"" + appsTab.query + "\". " + appsTab.leftText()
                   : appsTab.hiddenApps > 0 ? appsTab.leftText()
                   : store.offers.length > 0 ? "Nothing matches \"" + appsTab.query + "\". Discover, on the Repositories tab, may have a repository with it."
@@ -268,13 +279,19 @@ Item {
                                           : "No apps listed. Refresh on the Repositories tab; the unit needs an internet connection."
         }
     }
+    AppGrid {
+        id: grid; store: appsTab.store; visible: !appsTab.installedOnly && appsTab.tiles
+        anchors.fill: parent; lead: tabList.lead; tail: appsTab.tail
+        offers: appsTab.tiles ? appsTab.shown : []; keyOfApp: appsTab.keyOf; names: appsTab.store.view === "names"
+        onSourcesAsked: appsTab.sourcesAsked(offer)
+    }
     InstalledTab {
         id: installedList; store: appsTab.store; visible: appsTab.installedOnly
         anchors.fill: parent; lead: tabList.lead; tail: appsTab.tail; query: appsTab.query
         onVersionsAsked: appsTab.versionsAsked(item)
         onSourcesAsked: appsTab.sourcesAsked(offer)
     }
-    onInstalledOnlyChanged: turns.restart()
+    onInstalledOnlyChanged: { views.open = false; fadeIn() }
     NumberAnimation { id: turns; target: appsTab.list; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutQuad }
     Rectangle {                                   // over the list: it goes up behind the tabs, and comes back with a scroll up
         id: searchBar
@@ -289,14 +306,15 @@ Item {
             u: store.u
             property bool there: appsTab.query !== "" || store.offers.length > 0 || store.installed.length > 0 || appsTab.installedOnly || !appsTab.supportedOnly     // not "visible": that is false on a tab that is not shown, and the list would change its length
             visible: there
-            width: parent.width - chips.width - 12 * u; height: there ? 72 * u : 0
+            width: parent.width - chips.width - chips.anchors.rightMargin - 12 * u; height: there ? 72 * u : 0
             text: appsTab.query; hint: appsTab.installedOnly ? "Search your apps" : "Search"
             onAsked: appsTab.searchAsked()
             onCleared: appsTab.search("")
         }
         Row {
             id: chips
-            anchors.right: parent.right; spacing: 10 * u; opacity: 1 - searchBar.gone; visible: field.there
+            anchors.right: parent.right; anchors.rightMargin: appsTab.installedOnly ? 0 : views.width + 10 * u; spacing: 10 * u
+            opacity: (1 - searchBar.gone) * (1 - views.out); visible: field.there; enabled: !views.open
             FilterChip {
                 u: store.u
                 text: "Manage"; label: "Manage installed apps"; icon: "icon-manage.png"
@@ -310,6 +328,12 @@ Item {
                 on: appsTab.supportedOnly
                 onClicked: appsTab.filter(!on)
             }
+        }
+        ViewSwitch {                              // the list of what is installed stays a list: there is more to do with each
+            id: views
+            u: store.u; view: store.view; room: chips.width + chips.anchors.rightMargin
+            anchors.right: parent.right; opacity: 1 - searchBar.gone; visible: field.there && !appsTab.installedOnly
+            onPicked: appsTab.change(view)
         }
     }
 }

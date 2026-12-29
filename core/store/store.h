@@ -83,6 +83,7 @@ typedef struct {
   int unasked[ASKS];                  /* what is done without the question first (asks.c) */
   int auto_add;                       /* what Discover finds goes into the list by itself (autoadd.c) */
   int details;                        /* the state also says what only few want to know of each app (asks.c) */
+  u32 view;                           /* how the screen lists the apps (asks.c) */
   u32 log_days;                       /* after how many days old logs are deleted (logs.c); 0 = never */
   char board[48];                     /* the board revision the unit reports, for people to read */
   int restart_needed;
@@ -114,6 +115,8 @@ const char *store_set_ihu(const char *version);       /* the user says which one
 void discover_apps_json(st_buf *b, const char *full);  /* the apps of one that was found */
 const char *ask_set(const char *what, int on);        /* ask before "add" (a repository from Discover) or "install" (an app), or not; 0, or why not */
 const char *store_details(int on);                    /* more about each app in the state, or not; 0, or why not */
+const char *store_view(const char *name);             /* how the screen lists the apps: list, names or pictures; 0, or why not */
+const char *store_view_name(void);
 const char *store_ihu_any(int on);                    /* switches the check of apps' IHU versions off or on */
 int store_start_refresh(int all);     /* all: also what hardly changes, the branches and the betas, if it was read today */
 const char *store_cache_clear(void);  /* 0, or why not (cache.c) */

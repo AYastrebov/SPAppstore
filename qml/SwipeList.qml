@@ -31,9 +31,11 @@ ListView {
     // A new model puts a list back to its top. Apps come and go while others are being installed: that must not move what one reads
     onRowsChanged: {
         if (!rows) return                         // the unit's Qt also calls this when the list is made: a list with "model" would lose that
+        if (!made) return                         // and so early that nothing below has its value yet: once it is made
         if (!visible && had) { waits = true; return }      // nobody sees it: when it is opened
         take()
     }
+    Component.onCompleted: if (rows && !had) { if (visible) take(); else waits = true }
     // To make a card is what costs most here, on the unit so much that the screen stands still. With the same rows in the same places
     // the cards stay, and get what is new in them: a delegate reads its row with now(index, modelData), once, into a property.
     property bool waits: false

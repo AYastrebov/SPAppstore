@@ -119,6 +119,13 @@ Rectangle {
     property bool details: !!(st && st.details)                   // a card can be opened, to see all there is to know of the app
     property bool installAsk: !st || st.installAsk !== false      // so does the Apps tab before it installs one
     property bool uninstallAsk: !st || st.uninstallAsk !== false  // and the Installed tab before it removes one
+    // how the Apps section lists them: "list", "names" (tiles) or "pictures". The service keeps it; an older one cannot, and it lasts as long as the screen
+    property string viewNow: ""
+    property string view: viewNow !== "" ? viewNow : st && st.view ? st.view : "list"
+    function setView(name) {
+        viewNow = name
+        if (st && st.view) request("POST", "/api/view?as=" + name, function (r) { if (!r || !r.ok) notice = r ? r.error : "The choice could not be saved." })
+    }
     property string removing: ""                  // the ID of the app that is being removed
 
     // ---- talking to the service ------------------------------------------------

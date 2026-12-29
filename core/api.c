@@ -35,6 +35,7 @@
  *   POST /api/ask?what=add|install|uninstall&on=1|0  ask before Discover adds a repository, or before an app is installed or removed, or not
  *   POST /api/auto-add?on=1|0            put the repositories that Discover finds into the list by itself, or not
  *   POST /api/details?on=1|0            tell more about each app in the state (its package's address and SHA-256, its folder), or not
+ *   POST /api/view?as=list|names|pictures  how the screen lists the apps
  *   POST /api/telemetry?on=1|0           the user agrees to the report about the hardware, or not (store/telemetry.c)
  *   POST /api/telemetry/again            sends it once more, where another version of Homebrew sent it before
  *   POST /api/telemetry/look             puts that report together: "telemetry" in the state shows it. Nothing is sent by this
@@ -284,6 +285,9 @@ static void handle(int s)
   else if (st_eq(path, "/api/details")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, store_details(v != 0));
+  } else if (st_eq(path, "/api/view")) {
+    if (!query(q, "as", arg, sizeof arg)) result(&out, "List, names or pictures?");
+    else result(&out, store_view(arg));
   } else if (st_eq(path, "/api/background")) {
     if (!query(q, "on", arg, sizeof arg) || !st_parse_u32(arg, &v)) result(&out, "On or off?");
     else result(&out, background_set(v != 0));
