@@ -19,15 +19,15 @@ Rectangle {
     // Every opening of the app reads the repositories and looks for a newer Store. The unit often only hides
     // the app and shows the same screen again, and the service runs on, so neither one starting is enough.
     property bool onScreen: true
-    property bool lookWanted: true                // do it as soon as the service is free
+    RefreshState { id: refresh }                  // which one runs, and which is done as soon as the service is free
     property double lookedAt: 0
     property int lookTries: 0                     // the phone's connection may come up later than the app
     onOnScreenChanged: {
         if (!onScreen) return
-        if (Date.now() - lookedAt > 60000) { lookTries = 0; lookWanted = true }
+        if (Date.now() - lookedAt > 60000) { lookTries = 0; refresh.want("auto") }
         poll()                                    // out of sight it is seldom done
     }
-    Timer { id: lookAgain; interval: 20000; onTriggered: root.lookWanted = true }
+    Timer { id: lookAgain; interval: 20000; onTriggered: refresh.want("auto") }
     signal fullScreenAsked()
     property alias st: service.st                 // last state from the service
     property alias online: service.online
@@ -145,7 +145,7 @@ Rectangle {
             seenJob = false
             removing = ""
             if (s.job.kind === "refresh") {
-                lookAsked = false
+                lookAsked = refresh.next === "full"
                 if (!lookFailed(s)) lookTries = 0
                 else if (lookTries > 0 && lookTries < 6) lookAgain.restart()
             } else if (lookTries > 0 && lookTries < 6) lookAgain.restart()      // it may have taken the place of a look
@@ -171,16 +171,17 @@ Rectangle {
             var now = "Homebrew is now version " + s.version + ". It closes once more to finish: open it again then."
             if (progress.visible) { progress.title = "Homebrew is updated"; progress.finish(now, false) }
             else notice = now
-            lookWanted = true                 // the new service has not read anything yet
+            refresh.want("auto")              // the new service has not read anything yet
         }
         seenVersion = s.version
-        if (first && s.apps.length === 0) lookWanted = true
-        if (lookWanted && onScreen && !s.job.running) {
-            lookWanted = false
+        if (first && s.apps.length === 0) refresh.want("auto")
+        if (!s.job.running) refresh.ended()
+        if (refresh.next !== "none" && onScreen && !s.job.running) {
+            var kind = refresh.take()
             if (s.repos.length > 0 || (s.update && s.update.source)) {
                 lookedAt = Date.now()
-                lookTries++
-                request("POST", "/api/refresh?auto=1", function (r) { if (r && r.ok) seenJob = true; poll() })
+                if (kind === "auto") lookTries++
+                request("POST", kind === "full" ? "/api/refresh" : "/api/refresh?auto=1", function (r) { if (r && r.ok) { seenJob = true; refresh.started(kind) } poll() })
             }
         }
         offerShare()
@@ -204,7 +205,7 @@ Rectangle {
                : s === "sent" ? thanks : notice
     }
     function offerShare() {
-        if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || lookWanted || lookedAt === 0) return
+        if (shareAsked || !telemetry || telemetry.asked || !online || !onScreen || compact || looking || busy || refresh.next !== "none" || lookedAt === 0) return
         if (progress.visible || confirm.visible || settings.visible || info.visible || usbList.visible || discoverList.visible || keyboard.visible || searchKeys.visible
             || sourceChoice.visible || branchChoice.visible || versionChoice.visible || logs.visible) return
         shareAsked = true
@@ -230,14 +231,16 @@ Rectangle {
     function look() {
         lookAsked = true
         if (!looking) act("/api/refresh")
+        else refresh.want("full")
     }
 
     // "answered", if given, is called when the state after it is there
     function act(path, answered) {
         var add = path.indexOf("/api/repo/add") === 0
         notice = ""
-        if (looking && !add && path.indexOf("/api/repo/") === 0) lookWanted = true         // it stops the refresh: do that again
+        if (looking && !add && path.indexOf("/api/repo/") === 0) refresh.interrupted()     // it stops the refresh: do that again
         request("POST", path, function (r) {
+            if (r && r.ok && path === "/api/refresh") refresh.started("full")
             if (!r) notice = "The Store service did not answer."
             else if (!r.ok) notice = r.error
             else if (add || path === "/api/allow?on=1" || path === "/api/cache/clear") { act("/api/refresh"); return }      // read it, or try again, at once
@@ -462,7 +465,7 @@ Rectangle {
     // uses a repository and reads it straight away, or keeps it in the list without its apps
     function switchRepo(index, on) {
         notice = ""
-        if (looking && !on) lookWanted = true
+        if (looking && !on) refresh.interrupted()
         request("POST", "/api/repo/switch?index=" + index + "&on=" + (on ? 1 : 0), function (r) {
             if (!r || !r.ok) { notice = r ? r.error : "The Store service did not answer."; return }
             if (on) act("/api/refresh")

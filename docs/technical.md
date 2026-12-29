@@ -145,7 +145,8 @@ repositories, and last the branches and betas. The last connection is kept for t
 (`core/net/http.c`), so all repositories on GitHub take one connection; `net_end` closes it, before the network permit goes back.
 Each index is asked for with the ETag of the one that is here already: if it is still the same, GitHub answers `304` and sends
 nothing. None of this needs an account, or uses GitHub's API with its hourly limit. The refresh when Homebrew opens
-(`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all.
+(`/api/refresh?auto=1`) leaves out branches that were read today, and betas it knows; the Refresh button reads them all. Tapped during
+the one from opening, it does so as soon as that is over.
 
 **The screen and the service** are a model, a view and what is between them. The service has the state and does all the work.
 `qml/ServiceLink.qml` is the screen's copy of that state, read every 1.5 s, twice a second while a job runs, and every 5 s while the unit hides the app.
