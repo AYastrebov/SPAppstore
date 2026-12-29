@@ -167,8 +167,8 @@ TILES = """    property string which: ""
     function show() { var l = list(); for (var i = 0; i < l.count; i++) if (l.model[i].app.id === which) l.positionViewAtIndex(i, 1) }
     function mine(label) { var r = null; each(s, function (c) { if (c.label === label && c.clicked && seen(c)) for (var p = c; p && p !== w; p = p.parent) if (p.app && p.app.id === which) r = c }); return r }       // on its card
     function press(label) { var b = mine(label); check("its card has a button " + label, !!b, which); if (b) b.clicked() }
-    function tile() { var r = null; each(s, function (c) { if (c.tapped && c.app && c.app.id === which && seen(c)) r = c }); return r }
-    function drawn() { var n = 0; each(s, function (c) { if (c.tapped && c.app && seen(c) && c.opacity === 1 && c.width > 60) n++ }); return n }
+    function tile() { var r = null; each(s, function (c) { if (c.callOff && c.app && c.app.id === which && seen(c)) r = c }); return r }
+    function drawn() { var n = 0; each(s, function (c) { if (c.callOff && c.app && seen(c) && c.opacity === 1 && c.width > 60) n++ }); return n }
     function all(what) { var l = list(); check(what, l && l.across >= 3 && l.count === Math.ceil(s.offers.length / l.across) && drawn() >= Math.min(l.across, s.offers.length) && Math.abs(l.contentY - l.originY) < 1, l ? l.count + " rows of " + l.across + ", " + drawn() + " drawn" : "no list") }
     property var steps: [
         [function () { return read(2) && having("asking").visible && s.telemetry.report !== "" }, function () { last = having("asking"); tap("No thanks") }],
@@ -177,12 +177,15 @@ TILES = """    property string which: ""
         [function () { return s.view === "names" && !!button("Change view") && list().arrive === 1 }, function () { all("the apps are there as tiles"); check("with their names", !!text(s.offers[0].app.name), ""); tap("Change view") }],
         [function () { return !!button("Pictures only") }, function () { tap("Pictures only") }],
         [function () { return s.view === "pictures" && !!button("Change view") && list().arrive === 1 }, function () { all("and as pictures alone"); check("without their names", !text(s.offers[0].app.name), ""); s.switchRepo(1, false) }],
-        [function () { return s.repos[1].on === false && idle() && !!pick() && !!tile() }, function () { check("the service keeps that", s.st.view === "pictures", s.st.view); tile().tapped() }],
+        [function () { return s.repos[1].on === false && idle() && !!pick() && !!tile() }, function () { check("the service keeps that", s.st.view === "pictures", s.st.view); tile().open() }],
+        [function () { page = called("appPage"); return page && page.grown === 1 }, function () { check("a tile opens its page", page.appId === which && how() === "available", page.appId); page.close() }],
+        [function () { return !called("appPage") }, function () { tile().fired = false; tile().charge = 0.9 }],
+        [function () { return !!called("holdDisc") }, function () { check("the disc of a long touch", tile().full > 0.5, tile().full); tile().charge = 0; tile().act() }],
         [function () { return s.updating || button("Yes") }, function () { if (button("Yes")) tap("Yes") }],
-        [function () { return s.updating && s.loaded > 0 && tile().stops }, function () { check("a tap installs it, and it shows how far that is", how() === "available" && !!called("crossBadge"), how()); tile().tapped() }],
-        [function () { return idle() && !tile().coming }, function () { check("another one calls it off", how() === "available" && s.notice === "" && !s.outcome, s.notice); tile().tapped() }],
+        [function () { return s.updating && s.loaded > 0 && tile().stops }, function () { check("it is on its way, and shows how far that is", how() === "available" && !!called("crossBadge") && !called("holdDisc"), how()); tile().callOff() }],
+        [function () { return idle() && !tile().coming }, function () { check("the cross calls it off", how() === "available" && s.notice === "" && !s.outcome, s.notice); tile().act() }],
         [function () { return !!called("landingTick") }, function () { check("installed: a tick is in the place of the ring", how() === "installed", how()) }],
-        [function () { return !called("landingTick") && idle() }, function () { check("and stays on its picture", tile().here && !tile().canInstall, ""); tile().tapped() }],
+        [function () { return !called("landingTick") && idle() }, function () { check("and stays on its picture", tile().here && !tile().canInstall, ""); tile().open() }],
         [function () { page = called("appPage"); return page && page.grown === 1 }, function () { check("one that is here opens its page", page.appId === which, page.appId); page.close() }],
         [function () { return !called("appPage") }, function () { s.tab = "installed" }],
         [function () { return !!button("Uninstall") }, function () { check("what is installed stays a list", !button("Change view") && list().count === s.installed.length, list().count); s.tab = "apps" }],

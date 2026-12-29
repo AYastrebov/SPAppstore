@@ -31,7 +31,7 @@ QML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 svc = {"looks": 0, "states": [], "offline": False, "until": 0, "version": "1", "posts": [], "installed": True, "kind": "refresh", "can": "3.2", "any": False, "branch": "main", "repos": True,
        "discover": {"looking": False, "checked": 0, "total": 0, "skipped": 0, "error": "", "found": []}}
 results = []
-PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page", "fold", "short")
+PARTS = ("usb", "retry", "discover", "info", "versions", "lists", "apps", "queue", "share", "page", "fold", "short", "tiles")
 part = sys.argv[2] if len(sys.argv) > 2 else ""
 PORT = 47110 + (PARTS.index(part) + 1 if part else 0)     # 47110 is where the screen looks by itself
 
@@ -1014,6 +1014,79 @@ def main():
         wait(2)
 
     # ---- several apps updated one after the other, in the banner
+    def tile_checks():
+        """the apps as tiles, with a finger: a tap opens the page, a long touch installs"""
+        was = {k: svc.get(k) for k in ("apps", "installed", "view", "ask-install")}
+        one = lambda n, name, state="available", **more: dict({"repo": 0, "id": "0x%08X" % n, "size": 5000, "versionCode": 2, "state": state, "name": name, "version": "2.0", "summary": "What it does", "author": "",
+                                                               "installedVersion": "", "conflict": "", "supported": True, "madeFor": True, "ihu": "", "icon": "", "versions": []}, **more)
+        have = lambda n, name, code: {"id": "0x%08X" % n, "name": name, "version": "%d.0" % code, "versionCode": code, "icon": "", "repo": "u", "repoLabel": "a/b", "previous": None}
+        svc["apps"] = [one(0x51, "Older", "update"), one(0x52, "Compass"), one(0x53, "Radio"), one(0x54, "Here", "installed")]
+        svc.update(installed=[have(0x51, "Older", 1), have(0x54, "Here", 2)], view="names")
+        svc["ask-install"] = False
+        wait(2.5)
+        tap("Apps")
+        page = lambda: named("appPage")
+        asked = lambda: [p for p in svc["posts"] if p.startswith(("/api/install?", "/api/queue?"))]
+        spot = lambda name: button("Details of " + name)[1]
+
+        def hold(p, seconds):
+            QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, p)
+            wait(seconds)
+
+        def let_go(p):
+            QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, p)
+            wait(0.5)
+
+        check("tiles: the service's choice counts", store.property("view") == "names" and "Compass" in texts(plane), store.property("view"))
+        picture("tiles")
+        tap("Details of Compass")
+        wait(0.4)
+        check("tiles: a tap opens the page, and installs nothing", page() is not None and page().property("appId") == "0x00000052" and not asked(), asked())
+        page().setProperty("visible", False)
+        p = spot("Compass")
+        hold(p, 0.45)
+        check("tiles: a long touch shows what it is about to do", named("holdDisc") is not None and not asked(), asked())
+        picture("tiles-hold")
+        let_go(p)
+        check("tiles: let go early, nothing happens", not asked() and page() is None and named("holdDisc") is None, asked())
+        hold(p, 0.9)
+        n = len(asked())
+        let_go(p)
+        check("tiles: held to its end it installs, once, and opens nothing", n == 1 and len(asked()) == 1 and "0x00000052" in asked()[0] and page() is None, asked())
+        p = spot("Here")
+        hold(p, 0.9)
+        check("tiles: nothing to install on one that is here", len(asked()) == 1 and named("holdDisc") is None, asked())
+        let_go(p)
+        check("tiles: its page opens", page() is not None)
+        page().setProperty("visible", False)
+        queue = [{"id": "0x00000052", "repo": 0, "state": "running", "live": False, "update": False, "name": "Compass", "error": ""}]
+        svc.update(kind="update", until=time.time() + 60, queue=queue, cancel=True, phase="downloading", **{"job-app": "Compass", "job-done": 300, "job-total": 1000})
+        wait(3)
+        check("tiles: on its way it has a cross", named("crossBadge") is not None and there("Cancel Compass"), labels(plane))
+        picture("tiles-down")
+        off = lambda: [x for x in svc["posts"] if x.startswith("/api/queue/cancel")]
+        tap("Details of Compass")
+        check("tiles: beside the cross a tap opens its page then, too", page() is not None and not off(), off())
+        page().setProperty("visible", False)
+        tap("Cancel Compass")
+        check("tiles: the cross calls it off", off() == ["/api/queue/cancel?id=0x00000052"] and page() is None, off())
+        svc["until"] = 0
+        for k in ("queue", "cancel", "phase", "job-app", "job-done", "job-total"):
+            svc.pop(k, None)
+        svc["apps"] = svc["apps"] + [one(0x60 + i, "More %d" % i) for i in range(40)]
+        wait(3)
+        p = spot("Radio")
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, p)
+        for i in range(12):
+            QTest.mouseMove(view, p - QPoint(0, 10 * i))
+            wait(0.03)
+        wait(0.8)
+        QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, p - QPoint(0, 110))
+        wait(0.6)
+        check("tiles: a scroll that begins on one is no long touch", len(asked()) == 1 and page() is None, asked())
+        svc.update(was)
+        wait(2.5)
+
     def queue_checks():
         def app(repo, n, name, code, state="update", **more):
             return dict({"repo": repo, "id": "0x%08X" % n, "size": 5000, "versionCode": code, "state": state, "name": name, "version": "%d.0" % code, "summary": "What it does", "author": "",
@@ -2588,8 +2661,8 @@ def main():
         svc["telemetry"] = None
         wait(2)
 
-    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks, fold_checks, lambda: fold_checks(True))))
-    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "fold", "short", "retry")):
+    checks = dict(zip(PARTS, (usb_checks, retry_checks, discover_checks, info_checks, version_checks, list_checks, app_checks, queue_checks, share_checks, page_checks, fold_checks, lambda: fold_checks(True), tile_checks)))
+    for i, name in enumerate([part] if part else ("info", "usb", "discover", "apps", "versions", "lists", "queue", "share", "page", "fold", "short", "tiles", "retry")):
         if i:
             store.setProperty("trusted", {})         # and is asked at the first app of a repository again
             svc["posts"].clear()                     # each part counts what it asked for itself
