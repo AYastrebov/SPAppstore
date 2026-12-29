@@ -51,6 +51,7 @@ jobs:
       - name: Build
         env:
           LETTERS: ${{ steps.version.outputs.letters }}
+          RESCUE: ${{ steps.version.outputs.rescue }}
           BETA: ${{ steps.version.outputs.beta }}
           # where the hardware report goes (docs/telemetry.md). Not a secret once it is in a release, but forks do not have it. A beta
           # without it asks and shows the report, and sends nothing; a release without it has no telemetry at all
@@ -63,7 +64,8 @@ jobs:
           python build.py car "$LETTERS"
           mv build/*_update.vbf build/car/
           for f in build/car/*.vbf; do python tools/deploy-vbf.py info "$f"; done
-          python build.py rescue BT && cp build/rescue/Homebrew_rescue.vbf build/car/     # always the same letters: see tools/ci-version.py
+          python build.py rescue "$RESCUE"
+          cp build/rescue/Homebrew_rescue.vbf build/car/
           # the unit's programs, on the processors of the IHU 3.0 and 3.2: what both units have, and that the emulator finds faults
           python tests/emulate.py
           python tests/names.py
