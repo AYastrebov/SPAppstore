@@ -54,10 +54,23 @@ def run(certs):
         svc.terminate(); svc.wait()
         svc = start_service(root, "--web", str(WEB_PORT))
         return state()
+
+    def tagged():
+        """the state, and what one who has it is told"""
+        s = api("/api/state")
+        return s, api("/api/state?have=" + s["tag"])
     of = lambda log, host: [x for x in log if x[1] == host and "/releases/" not in x[2]]
     listed = lambda s: [(a["name"], a["versionCode"], [v["versionCode"] for v in a["versions"]]) for a in s["apps"]]
     svc = start_service(root, "--web", str(WEB_PORT))
     try:
+        state()
+        s, again = tagged()
+        check("state: one who has it already is told so, and nothing else", again == {"same": True}, again)
+        check("state: with another tag it comes whole", api("/api/state?have=" + s["tag"][:-1])["version"] == s["version"] and api("/api/state?have=")["tag"] == s["tag"])
+        api("/api/details?on=1", post=True)
+        now = api("/api/state?have=" + s["tag"])
+        check("state: once something has changed it comes whole, with a new tag", now.get("details") is True and now["tag"] != s["tag"], now)
+        api("/api/details?on=0", post=True)
         state()
         for r in names:
             add_repo("ann/" + r)
